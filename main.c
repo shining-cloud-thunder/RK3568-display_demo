@@ -1,8 +1,8 @@
 #include "lvgl/lvgl.h"
-#include "lvgl/demos/lv_demos.h"
 #include "lv_drivers/display/fbdev.h"
 #include "lv_drivers/indev/evdev.h"
 #include "lock_screen.h"
+#include "home_screen.h"
 #include <unistd.h>
 #include <pthread.h>
 #include <time.h>
@@ -51,8 +51,8 @@ int main(void)
     lv_indev_set_cursor(mouse_indev, cursor_obj);             /*Connect the image  object to the driver*/
 
 
-    /*显示划屏解锁界面，解锁成功后进入 Demo*/
-    lock_screen_show(lv_demo_widgets);
+    /*显示划屏解锁界面，解锁成功后进入主页面*/
+    lock_screen_show(home_screen_show);
 
     /*Handle LitlevGL tasks (tickless mode)*/
     while(1) {
