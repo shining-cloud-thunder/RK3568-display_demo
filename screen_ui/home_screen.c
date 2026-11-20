@@ -35,28 +35,51 @@ static const app_def_t s_apps[] = {
 
 #define APP_COUNT (sizeof(s_apps) / sizeof(s_apps[0]))
 
-/* 当前弹出的提示框（避免重复点击叠加） */
+/*
+ * 当前弹出的提示框对象指针。
+ * 用静态变量记住它，点击另一个图标时可以先把旧弹窗删掉，避免弹窗叠加。
+ * 为 NULL 表示当前没有弹窗。
+ */
 static lv_obj_t *s_msgbox = NULL;
 
+/*
+ * 弹窗被删除时的回调。
+ * 无论弹窗是被代码 lv_obj_del() 删除，还是用户点右上角关闭按钮删除，
+ * 都会触发 LV_EVENT_DELETE，这里把指针清空，防止 s_msgbox 变成野指针。
+ */
 static void msgbox_deleted_cb(lv_event_t *e)
 {
     (void)e;
     s_msgbox = NULL;
 }
 
-/* 点击应用图标 */
+/* 点击应用图标：弹出提示框显示所点击的应用名 */
 static void app_clicked_cb(lv_event_t *e)
 {
+    /* 事件注册时通过 user_data 传入的应用名（见 create_app_icon 末尾） */
     const char *name = (const char *)lv_event_get_user_data(e);
 
+    /* 如果已有弹窗，先删掉旧弹窗，保证屏幕上同时只有一个弹窗 */
     if(s_msgbox) {
         lv_obj_del(s_msgbox);
         s_msgbox = NULL;
     }
 
+    /*
+     * 创建消息框（LVGL 内置 lv_msgbox）：
+     *   参数1 NULL            : 父对象传 NULL，表示直接创建在当前活动屏幕 lv_scr_act() 上
+     *   参数2 name            : 标题（应用名）
+     *   参数3 "..."           : 正文文字
+     *   参数4 btns            : 按钮文字数组，以空字符串 "" 结尾；这里只有一个 "OK" 按钮
+     *   参数5 true            : 显示右上角的关闭按钮（叉号）
+     */
     static const char *btns[] = {"OK", ""};
     s_msgbox = lv_msgbox_create(NULL, name, "This app is not implemented yet.", btns, true);
+
+    /* 监听弹窗的删除事件，用于在弹窗关闭后把 s_msgbox 置空 */
     lv_obj_add_event_cb(s_msgbox, msgbox_deleted_cb, LV_EVENT_DELETE, NULL);
+
+    /* 把弹窗居中显示在屏幕上 */
     lv_obj_center(s_msgbox);
 }
 
@@ -67,7 +90,13 @@ static void create_app_icon(lv_obj_t *parent, const app_def_t *app)
     lv_obj_t *cell = lv_obj_create(parent);
     lv_obj_remove_style_all(cell);
     lv_obj_set_size(cell, 140, 170);
+    // 给`cell` 打开 Flex 弹性布局 ，并把排列方向设为 纵向（column） ，所以它的两个子对象（图标按钮、应用名）会从上到下依次排开。
     lv_obj_set_flex_flow(cell, LV_FLEX_FLOW_COLUMN);
+    /*
+    - 第 1 个`CENTER` —— 主轴对齐 。主轴是纵向，所以子对象整体在垂直方向居中，`cell` 高 170、内容约 140，多出来的 30px 上下平分。
+    - 第 2 个`CENTER` —— 交叉轴对齐 。交叉轴是水平方向，让`btn` 和`label` 各自在水平方向居中。
+    - 第 3 个`CENTER` —— 轨道（track）交叉轴对齐 。多行/多列时，控制每条轨道在交叉轴上的对齐；这里是单列单轨道，所以基本看不出差别。
+    */
     lv_obj_set_flex_align(cell, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
     lv_obj_set_style_pad_row(cell, 10, 0);
 
@@ -77,9 +106,17 @@ static void create_app_icon(lv_obj_t *parent, const app_def_t *app)
     lv_obj_set_style_radius(btn, 26, 0);
     lv_obj_set_style_bg_color(btn, lv_color_hex(app->color), 0);
     lv_obj_set_style_bg_opa(btn, LV_OPA_COVER, 0);
-    lv_obj_set_style_shadow_width(btn, 12, 0);
-    lv_obj_set_style_shadow_opa(btn, LV_OPA_30, 0);
-    lv_obj_set_style_shadow_color(btn, lv_color_hex(app->color), 0);
+    /*
+     * 同色发光效果：
+     * 普通投影是“偏移 + 小宽度”；发光则相反——偏移归零、宽度加大、透明度抬高，
+     * 阴影就会从图标四周均匀晕开，形成和图标同色的光晕。
+     */
+    lv_obj_set_style_shadow_width(btn, 30, 0);       /* 光晕扩散范围，越大越“散” */
+    lv_obj_set_style_shadow_spread(btn, 2, 0);       /* 向外膨胀，让光晕更实一点 */
+    lv_obj_set_style_shadow_ofs_x(btn, 0, 0);        /* 水平偏移归零，才能四周均匀发光 */
+    lv_obj_set_style_shadow_ofs_y(btn, 0, 0);        /* 垂直偏移归零 */
+    lv_obj_set_style_shadow_opa(btn, LV_OPA_60, 0);  /* 光晕浓度，太高会糊成一团 */
+    lv_obj_set_style_shadow_color(btn, lv_color_hex(app->color), 0); /* 与图标本体同色 */
 
     /*
      * 图标符号：app->symbol 是 LV_SYMBOL_xxx（定义在 lvgl/src/font/lv_symbol_def.h），
