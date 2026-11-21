@@ -9,11 +9,24 @@
 
 #include "../include/lock_screen.h"
 
+/* 背景图资源：由 screen_ui/imgs/mountain.c 导出，1024x600 */
+LV_IMG_DECLARE(mountain);
+
 void lock_screen_show(void (*on_unlock)(void))
 {
     /* 锁屏根屏幕 */
     lv_obj_t *scr = lv_obj_create(NULL);
+    /* 背景图要和屏幕严格对齐，去掉屏幕内边距 */
+    lv_obj_set_style_pad_all(scr, 0, 0);
     lv_obj_set_style_bg_color(scr, lv_color_hex(0x101418), 0);
+
+    /*
+     * 背景图：必须第一个创建，保证它在所有控件的最底层。
+     * 图片尺寸与屏幕一致，所以直接放在 (0,0)，不需要缩放。
+     */
+    lv_obj_t *bg = lv_img_create(scr);
+    lv_img_set_src(bg, &mountain);
+    lv_obj_set_pos(bg, 0, 0);
 
     /* 日期（放在上方，字号 14 -> 28） */
     lv_obj_t *date_label = lv_label_create(scr);
@@ -43,12 +56,12 @@ void lock_screen_show(void (*on_unlock)(void))
     lv_obj_set_style_radius(slider, 25, LV_PART_MAIN);
 
     /* 已滑动部分（指示条） */
-    lv_obj_set_style_bg_color(slider, lv_color_hex(0x00c853), LV_PART_INDICATOR);
+    lv_obj_set_style_bg_color(slider, lv_color_hex(0x66ccff), LV_PART_INDICATOR);
     lv_obj_set_style_bg_opa(slider, LV_OPA_COVER, LV_PART_INDICATOR);
     lv_obj_set_style_radius(slider, 25, LV_PART_INDICATOR);
 
     /* 圆形滑块 */
-    lv_obj_set_style_bg_color(slider, lv_color_white(), LV_PART_KNOB);
+    lv_obj_set_style_bg_color(slider, lv_color_hex(0x3300ff), LV_PART_KNOB);
     lv_obj_set_style_bg_opa(slider, LV_OPA_COVER, LV_PART_KNOB);
     lv_obj_set_style_pad_all(slider, 6, LV_PART_KNOB);
 
