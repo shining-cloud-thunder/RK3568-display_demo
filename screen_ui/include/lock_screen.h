@@ -38,6 +38,11 @@ void lock_screen_event_deinit(void);
 void lock_screen_slider_released_cb(lv_event_t *e);
 
 /**
+ * 滑块值变化回调：随拖动进度淡出槽内提示文字（注册到 LV_EVENT_VALUE_CHANGED）。
+ */
+void lock_screen_slider_value_cb(lv_event_t *e);
+
+/**
  * 定时刷新时间/日期（注册为 1s 周期的 lv_timer）。
  */
 void lock_screen_update_time_cb(lv_timer_t *t);

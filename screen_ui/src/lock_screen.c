@@ -21,6 +21,60 @@ static void lock_screen_deleted_cb(lv_event_t *e)
     lock_screen_event_deinit();
 }
 
+/*
+ * 背景图缓存：SJPG 是分条解码的，如果每次重绘都走解码器，
+ * 滑块动画会让背景在每一帧都重新解一次 JPEG。
+ * 所以第一次进锁屏时把整幅图解成常驻的 TRUE_COLOR 缓冲，
+ * 之后重绘只是内存拷贝（约 2.4MB，应用生命周期内不释放）。
+ * 解码失败时退回原来的分条解码，保证界面仍能显示。
+ */
+static lv_img_dsc_t s_bg_dsc;
+static bool s_bg_ready = false;
+
+static const lv_img_dsc_t *lock_bg_get(void)
+{
+    if(s_bg_ready) {
+        return &s_bg_dsc;
+    }
+
+    lv_img_decoder_dsc_t dec;
+    if(lv_img_decoder_open(&dec, &mountain, lv_color_white(), 0) != LV_RES_OK) {
+        return &mountain;
+    }
+
+    lv_coord_t w = dec.header.w;
+    lv_coord_t h = dec.header.h;
+    lv_color_t *pix = lv_mem_alloc((size_t)w * (size_t)h * sizeof(lv_color_t));
+    if(pix == NULL) {
+        lv_img_decoder_close(&dec);
+        return &mountain;
+    }
+
+    bool ok = true;
+    for(lv_coord_t y = 0; y < h; y++) {
+        if(lv_img_decoder_read_line(&dec, 0, y, w, (uint8_t *)(pix + (size_t)y * (size_t)w)) != LV_RES_OK) {
+            ok = false;
+            break;
+        }
+    }
+    lv_img_decoder_close(&dec);
+
+    if(!ok) {
+        lv_mem_free(pix);
+        return &mountain;
+    }
+
+    s_bg_dsc.header.always_zero = 0;
+    s_bg_dsc.header.cf = LV_IMG_CF_TRUE_COLOR;
+    s_bg_dsc.header.w = w;
+    s_bg_dsc.header.h = h;
+    s_bg_dsc.data = (const uint8_t *)pix;
+    s_bg_dsc.data_size = (uint32_t)((size_t)w * (size_t)h * sizeof(lv_color_t));
+    s_bg_ready = true;
+
+    return &s_bg_dsc;
+}
+
 void lock_screen_show(void (*on_unlock)(void))
 {
     /* 锁屏根屏幕 */
@@ -34,7 +88,7 @@ void lock_screen_show(void (*on_unlock)(void))
      * 图片尺寸与屏幕一致，所以直接放在 (0,0)，不需要缩放。
      */
     lv_obj_t *bg = lv_img_create(scr);
-    lv_img_set_src(bg, &mountain);
+    lv_img_set_src(bg, lock_bg_get());
     lv_obj_set_pos(bg, 0, 0);
 
     /* 日期（放在上方，字号 14 -> 28） */
@@ -62,34 +116,59 @@ void lock_screen_show(void (*on_unlock)(void))
         weather_box_update(&weather);
     }
 
-    /* 解锁滑块 */
+    /* 解锁滑块：半透明毛玻璃槽 + 纯白旋钮 */
     lv_obj_t *slider = lv_slider_create(scr);
-    lv_obj_set_size(slider, lv_pct(70), 50);
-    lv_obj_align(slider, LV_ALIGN_BOTTOM_MID, 0, -60);
-    lv_slider_set_range(slider, 0, 100);
+    lv_obj_set_size(slider, lv_pct(70), 56);
+    lv_obj_align(slider, LV_ALIGN_BOTTOM_MID, 0, -56);
+    /* 范围用 0~1000：1 个单位约 0.66px，旋钮动画才不会按 1% 一格格跳 */
+    lv_slider_set_range(slider, 0, 1000);
     lv_slider_set_value(slider, 0, LV_ANIM_OFF);
 
-    /* 滑槽（未滑动部分） */
-    lv_obj_set_style_bg_color(slider, lv_color_hex(0x3a3f47), LV_PART_MAIN);
-    lv_obj_set_style_bg_opa(slider, LV_OPA_COVER, LV_PART_MAIN);
-    lv_obj_set_style_radius(slider, 25, LV_PART_MAIN);
+    /* 滑槽（未滑动部分）：烟雾玻璃效果，深色半透明 + 细描边 */
+    lv_obj_set_style_bg_color(slider, lv_color_black(), LV_PART_MAIN);
+    lv_obj_set_style_bg_opa(slider, LV_OPA_30, LV_PART_MAIN);
+    lv_obj_set_style_border_width(slider, 1, LV_PART_MAIN);
+    lv_obj_set_style_border_color(slider, lv_color_white(), LV_PART_MAIN);
+    lv_obj_set_style_border_opa(slider, LV_OPA_30, LV_PART_MAIN);
+    lv_obj_set_style_radius(slider, LV_RADIUS_CIRCLE, LV_PART_MAIN);
+    lv_obj_set_style_outline_width(slider, 0, LV_PART_MAIN);
+    /* 槽下方一层很淡的投影，避免在明亮天空上“浮不起来” */
+    lv_obj_set_style_shadow_width(slider, 16, LV_PART_MAIN);
+    lv_obj_set_style_shadow_color(slider, lv_color_black(), LV_PART_MAIN);
+    lv_obj_set_style_shadow_opa(slider, LV_OPA_20, LV_PART_MAIN);
+    lv_obj_set_style_shadow_ofs_x(slider, 0, LV_PART_MAIN);
+    lv_obj_set_style_shadow_ofs_y(slider, 4, LV_PART_MAIN);
 
-    /* 已滑动部分（指示条） */
-    lv_obj_set_style_bg_color(slider, lv_color_hex(0x3399ff), LV_PART_INDICATOR);
-    lv_obj_set_style_bg_opa(slider, LV_OPA_COVER, LV_PART_INDICATOR);
-    lv_obj_set_style_radius(slider, 25, LV_PART_INDICATOR);
+    /* 已滑动部分（指示条）：白到暖白的轻微渐变，保持通透 */
+    lv_obj_set_style_bg_color(slider, lv_color_white(), LV_PART_INDICATOR);
+    lv_obj_set_style_bg_grad_color(slider, lv_color_hex(0xffe9dc), LV_PART_INDICATOR);
+    lv_obj_set_style_bg_grad_dir(slider, LV_GRAD_DIR_HOR, LV_PART_INDICATOR);
+    lv_obj_set_style_bg_opa(slider, LV_OPA_40, LV_PART_INDICATOR);
+    lv_obj_set_style_radius(slider, LV_RADIUS_CIRCLE, LV_PART_INDICATOR);
+    lv_obj_set_style_outline_width(slider, 0, LV_PART_INDICATOR);
 
-    /* 圆形滑块 */
-    lv_obj_set_style_bg_color(slider, lv_color_hex(0x3300ff), LV_PART_KNOB);
-    lv_obj_set_style_bg_opa(slider, LV_OPA_COVER, LV_PART_KNOB);
+    /* 圆形旋钮（56 - 2*6 = 44px）：80% 白 + 柔和投影（光晕由事件模块做呼吸动画） */
+    lv_obj_set_style_bg_color(slider, lv_color_white(), LV_PART_KNOB);
+    lv_obj_set_style_bg_opa(slider, LV_OPA_80, LV_PART_KNOB);
+    lv_obj_set_style_radius(slider, LV_RADIUS_CIRCLE, LV_PART_KNOB);
+    lv_obj_set_style_border_width(slider, 0, LV_PART_KNOB);
+    lv_obj_set_style_outline_width(slider, 0, LV_PART_KNOB);
+    lv_obj_set_style_shadow_width(slider, 14, LV_PART_KNOB);
+    lv_obj_set_style_shadow_spread(slider, 0, LV_PART_KNOB);
+    lv_obj_set_style_shadow_ofs_x(slider, 0, LV_PART_KNOB);
+    lv_obj_set_style_shadow_ofs_y(slider, 2, LV_PART_KNOB);
+    lv_obj_set_style_shadow_color(slider, lv_color_black(), LV_PART_KNOB);
+    lv_obj_set_style_shadow_opa(slider, LV_OPA_30, LV_PART_KNOB);
     lv_obj_set_style_pad_all(slider, 6, LV_PART_KNOB);
 
-    /* 提示文字（放在滑块上方） */
-    lv_obj_t *hint_label = lv_label_create(scr);
-    lv_label_set_text(hint_label, "滑动解锁");
-    lv_obj_set_style_text_color(hint_label, lv_color_hex(0x9e9e9e), 0);
-    lv_obj_set_style_text_font(hint_label, &lv_font_montserrat_14, 0);
-    lv_obj_align_to(hint_label, slider, LV_ALIGN_OUT_TOP_MID, 0, -8);
+    /* 槽内提示文字：拖动时由事件模块逐渐淡出 */
+    lv_obj_t *hint_label = lv_label_create(slider);
+    lv_label_set_text(hint_label, "Slide to unlock  " LV_SYMBOL_RIGHT);
+    lv_obj_set_style_text_color(hint_label, lv_color_white(), 0);
+    lv_obj_set_style_text_opa(hint_label, LV_OPA_90, 0);
+    lv_obj_set_style_text_font(hint_label, &lv_font_montserrat_16, 0);
+    lv_obj_set_style_text_letter_space(hint_label, 1, 0);
+    lv_obj_align(hint_label, LV_ALIGN_CENTER, 20, 0);
 
     /* 控件都创建好了，绑定、事件注册和定时器都交给事件模块 */
     lock_screen_event_init(slider, hint_label, time_label, date_label, on_unlock);
