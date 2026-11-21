@@ -1,0 +1,43 @@
+/**
+ * @file lock_screen.h
+ * @brief 划屏解锁界面（Slide to unlock）
+ */
+
+#ifndef LOCK_SCREEN_H
+#define LOCK_SCREEN_H
+
+#include "lvgl/lvgl.h"
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+/**
+ * 显示划屏解锁界面，并将其加载为当前活动屏幕。
+ * @param on_unlock 解锁成功后的回调（可为 NULL）
+ */
+void lock_screen_show(void (*on_unlock)(void));
+
+/**
+ * 绑定锁屏控件、重置解锁状态，并注册滑块事件与时间刷新定时器。
+ * 由 lock_screen.c 在创建完控件后调用。
+ */
+void lock_screen_event_init(lv_obj_t *slider, lv_obj_t *hint_label,
+                            lv_obj_t *time_label, lv_obj_t *date_label,
+                            void (*on_unlock)(void));
+
+/**
+ * 滑块松手回调：判定解锁或回弹（注册到 LV_EVENT_RELEASED）。
+ */
+void lock_screen_slider_released_cb(lv_event_t *e);
+
+/**
+ * 定时刷新时间/日期（注册为 1s 周期的 lv_timer）。
+ */
+void lock_screen_update_time_cb(lv_timer_t *t);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif /* LOCK_SCREEN_H */

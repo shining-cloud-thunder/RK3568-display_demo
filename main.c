@@ -1,8 +1,8 @@
 #include "lvgl/lvgl.h"
 #include "lv_drivers/display/fbdev.h"
 #include "lv_drivers/indev/evdev.h"
-#include "lock_screen.h"
-#include "home_screen.h"
+#include "screen_ui/include/lock_screen.h"
+#include "screen_ui/include/home_screen.h"
 #include <unistd.h>
 #include <pthread.h>
 #include <time.h>

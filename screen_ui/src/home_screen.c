@@ -3,14 +3,7 @@
  * @brief 主页面：圆角方形应用图标网格，支持点击
  */
 
-#include "home_screen.h"
-
-/* 每个应用图标：名称、图标符号、图标底色 */
-typedef struct {
-    const char *name;
-    const char *symbol;
-    uint32_t color;
-} app_def_t;
+#include "../include/home_screen.h"
 
 /*
  * 应用图标表：每一项就是主页上的一个 App。
@@ -30,58 +23,10 @@ static const app_def_t s_apps[] = {
     {"Clock",    LV_SYMBOL_BELL,      0xffa726},
     {"Files",    LV_SYMBOL_DIRECTORY, 0x66bb6a},
     {"Video",    LV_SYMBOL_VIDEO,     0x5c6bc0},
-    {"Phone",    LV_SYMBOL_CALL,      0x26a69a},
+    // {"Phone",    LV_SYMBOL_CALL,      0x26a69a},
 };
 
 #define APP_COUNT (sizeof(s_apps) / sizeof(s_apps[0]))
-
-/*
- * 当前弹出的提示框对象指针。
- * 用静态变量记住它，点击另一个图标时可以先把旧弹窗删掉，避免弹窗叠加。
- * 为 NULL 表示当前没有弹窗。
- */
-static lv_obj_t *s_msgbox = NULL;
-
-/*
- * 弹窗被删除时的回调。
- * 无论弹窗是被代码 lv_obj_del() 删除，还是用户点右上角关闭按钮删除，
- * 都会触发 LV_EVENT_DELETE，这里把指针清空，防止 s_msgbox 变成野指针。
- */
-static void msgbox_deleted_cb(lv_event_t *e)
-{
-    (void)e;
-    s_msgbox = NULL;
-}
-
-/* 点击应用图标：弹出提示框显示所点击的应用名 */
-static void app_clicked_cb(lv_event_t *e)
-{
-    /* 事件注册时通过 user_data 传入的应用名（见 create_app_icon 末尾） */
-    const char *name = (const char *)lv_event_get_user_data(e);
-
-    /* 如果已有弹窗，先删掉旧弹窗，保证屏幕上同时只有一个弹窗 */
-    if(s_msgbox) {
-        lv_obj_del(s_msgbox);
-        s_msgbox = NULL;
-    }
-
-    /*
-     * 创建消息框（LVGL 内置 lv_msgbox）：
-     *   参数1 NULL            : 父对象传 NULL，表示直接创建在当前活动屏幕 lv_scr_act() 上
-     *   参数2 name            : 标题（应用名）
-     *   参数3 "..."           : 正文文字
-     *   参数4 btns            : 按钮文字数组，以空字符串 "" 结尾；这里只有一个 "OK" 按钮
-     *   参数5 true            : 显示右上角的关闭按钮（叉号）
-     */
-    static const char *btns[] = {"OK", ""};
-    s_msgbox = lv_msgbox_create(NULL, name, "This app is not implemented yet.", btns, true);
-
-    /* 监听弹窗的删除事件，用于在弹窗关闭后把 s_msgbox 置空 */
-    lv_obj_add_event_cb(s_msgbox, msgbox_deleted_cb, LV_EVENT_DELETE, NULL);
-
-    /* 把弹窗居中显示在屏幕上 */
-    lv_obj_center(s_msgbox);
-}
 
 /* 创建一个应用图标（圆角方块 + 下方名称） */
 static void create_app_icon(lv_obj_t *parent, const app_def_t *app)
@@ -135,12 +80,14 @@ static void create_app_icon(lv_obj_t *parent, const app_def_t *app)
     lv_obj_set_style_text_font(label, &lv_font_montserrat_14, 0);
     lv_obj_set_style_text_color(label, lv_color_hex(0xd0d4d8), 0);
 
-    lv_obj_add_event_cb(btn, app_clicked_cb, LV_EVENT_CLICKED, (void *)app->name);
+    /* user_data 直接传应用定义的指针，回调里要用的名字/颜色都能取到 */
+    lv_obj_add_event_cb(btn, home_screen_app_clicked_cb, LV_EVENT_CLICKED, (void *)app);
 }
 
 void home_screen_show(void)
 {
-    s_msgbox = NULL;
+    /* 重建主页时清掉可能残留的转场状态 */
+    home_screen_event_reset();
 
     lv_obj_t *scr = lv_obj_create(NULL);
     lv_obj_set_style_bg_color(scr, lv_color_hex(0x0f1115), 0);
