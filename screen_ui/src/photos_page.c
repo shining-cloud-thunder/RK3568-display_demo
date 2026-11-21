@@ -882,6 +882,49 @@ static lv_obj_t *create_page_btn(lv_obj_t *parent, const char *symbol,
     return btn;
 }
 
+/* 主页角标：user_imgs 里的照片数量（只数文件名，不解码） */
+const char *photos_page_badge(void)
+{
+    static char buf[8];
+    int count = 0;
+
+    DIR *dir = opendir(PHOTO_DIR);
+    if(dir == NULL) {
+        return NULL;
+    }
+
+    struct dirent *de;
+    while((de = readdir(dir)) != NULL) {
+        size_t name_len = strlen(de->d_name);
+        if(de->d_name[0] == '.' || name_len >= NAME_LEN) {
+            continue;
+        }
+
+        if(!has_ext(de->d_name, ".png") && !has_ext(de->d_name, ".jpg") &&
+           !has_ext(de->d_name, ".jpeg") && !has_ext(de->d_name, ".bmp")) {
+            continue;
+        }
+
+        char fs_path[PHOTO_DIR_LEN + 1 + NAME_LEN];
+        struct stat st;
+        memcpy(fs_path, PHOTO_DIR, PHOTO_DIR_LEN);
+        fs_path[PHOTO_DIR_LEN] = '/';
+        memcpy(fs_path + PHOTO_DIR_LEN + 1, de->d_name, name_len + 1);
+
+        if(stat(fs_path, &st) == 0 && S_ISREG(st.st_mode)) {
+            count++;
+        }
+    }
+    closedir(dir);
+
+    if(count <= 0) {
+        return NULL;
+    }
+
+    snprintf(buf, sizeof(buf), "%d", count);
+    return buf;
+}
+
 lv_obj_t *photos_page_create(const app_def_t *app)
 {
     /* 重建页面时把上一次的残留状态清干净 */

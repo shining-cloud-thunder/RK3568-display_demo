@@ -12,12 +12,24 @@
 extern "C" {
 #endif
 
-/* 一个 App 的定义：名称、图标符号、图标底色 */
-typedef struct {
+/* 一个 App 的定义：名称、图标符号、图标底色、页面创建函数、可选角标 */
+typedef struct app_def_t app_def_t;
+
+struct app_def_t {
     const char *name;
     const char *symbol;
     uint32_t color;
-} app_def_t;
+    /**
+     * 创建该 App 的页面；返回 NULL 或为 NULL 时打开统一的 Coming soon 占位页。
+     * 新增 App 只需要在主页的 s_apps 表里加一行，并实现这个函数。
+     */
+    lv_obj_t *(*create)(const app_def_t *app);
+    /**
+     * 可选：图标右上角的实时角标（如天气温度、照片数量）。
+     * 返回 NULL 表示不显示角标。
+     */
+    const char *(*badge)(void);
+};
 
 /**
  * 显示主页面，并将其加载为当前活动屏幕。

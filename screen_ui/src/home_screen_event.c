@@ -4,17 +4,12 @@
  */
 
 #include "../include/home_screen.h"
-#include "../include/files_page.h"
-#include "../include/photos_page.h"
-#include "../include/weather_page.h"
-
-#include <string.h>
 
 /* ------------------------------ App 打开转场 ------------------------------ */
 
 #define TRANS_EXPAND_MS 220   /* 图标颜色扩展铺满全屏的时长 (ms) */
 #define TRANS_FADE_MS   140   /* 遮罩淡出、露出新页面的时长 (ms) */
-#define TRANS_RADIUS    26    /* 与图标方块的圆角保持一致，扩展时圆角收为 0 */
+#define TRANS_RADIUS    22    /* 与卡片圆角保持一致，扩展时圆角收为 0 */
 
 /* 转场期间的临时状态；同一时刻只允许一个转场，所以用静态变量就够了 */
 static lv_obj_t     *s_mask = NULL;          /* 盖在最上层的纯色遮罩 */
@@ -30,20 +25,13 @@ static int32_t lerp_i32(int32_t from, int32_t to, int32_t p)
 }
 
 /*
- * 新建目标 App 页面（占位版）。
- * 先把转场流程跑通，之后每个 App 做完真实内容时，替换这个函数即可。
+ * 新建目标 App 页面。
+ * 页面创建函数由应用表 s_apps 提供；没实现的 App 用统一的 Coming soon 占位页。
  */
 static lv_obj_t *app_page_create(const app_def_t *app)
 {
-    /* 已经做好的真实页面 */
-    if(strcmp(app->name, "Files") == 0) {
-        return files_page_create(app);
-    }
-    if(strcmp(app->name, "Weather") == 0) {
-        return weather_page_create(app);
-    }
-    if(strcmp(app->name, "Photos") == 0) {
-        return photos_page_create(app);
+    if(app->create != NULL) {
+        return app->create(app);
     }
 
     lv_obj_t *scr = lv_obj_create(NULL);

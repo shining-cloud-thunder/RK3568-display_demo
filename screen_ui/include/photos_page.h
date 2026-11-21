@@ -19,6 +19,12 @@ extern "C" {
  */
 lv_obj_t *photos_page_create(const app_def_t *app);
 
+/**
+ * 主页角标：返回 user_imgs 里的照片数量文本（如 "8"），没有照片时返回 NULL。
+ * 返回值指向静态缓冲，可直接传给 lv_label_set_text。
+ */
+const char *photos_page_badge(void);
+
 #ifdef __cplusplus
 }
 #endif

@@ -202,6 +202,20 @@ static void page_deleted_cb(lv_event_t *e)
     s_selected = -1;
 }
 
+/* 主页角标：当前温度短文本 */
+const char *weather_page_badge(void)
+{
+    static char buf[8];
+    weather_info_t info;
+
+    if(!weather_service_page_get(&info) && !weather_service_lock_get(&info)) {
+        return NULL;
+    }
+
+    snprintf(buf, sizeof(buf), "%d°", info.temperature);
+    return buf;
+}
+
 lv_obj_t *weather_page_create(const app_def_t *app)
 {
     lv_obj_t *scr = lv_obj_create(NULL);

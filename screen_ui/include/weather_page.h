@@ -18,6 +18,12 @@ extern "C" {
  */
 lv_obj_t *weather_page_create(const app_def_t *app);
 
+/**
+ * 主页角标：返回当前温度的短文本（如 "24°"），没有数据时返回 NULL。
+ * 返回值指向静态缓冲，可直接传给 lv_label_set_text。
+ */
+const char *weather_page_badge(void);
+
 #ifdef __cplusplus
 }
 #endif
