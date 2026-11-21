@@ -5,6 +5,7 @@
 
 #include "../include/home_screen.h"
 #include "../include/files_page.h"
+#include "../include/photos_page.h"
 #include "../include/weather_page.h"
 
 #include <string.h>
@@ -40,6 +41,9 @@ static lv_obj_t *app_page_create(const app_def_t *app)
     }
     if(strcmp(app->name, "Weather") == 0) {
         return weather_page_create(app);
+    }
+    if(strcmp(app->name, "Photos") == 0) {
+        return photos_page_create(app);
     }
 
     lv_obj_t *scr = lv_obj_create(NULL);

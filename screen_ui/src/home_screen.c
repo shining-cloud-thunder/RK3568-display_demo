@@ -18,11 +18,11 @@
  */
 static const app_def_t s_apps[] = {
     {"Weather",  LV_SYMBOL_TINT,      0x29b6f6},
+    {"Files",    LV_SYMBOL_DIRECTORY, 0x66bb6a},
     {"Music",    LV_SYMBOL_AUDIO,     0xef5350},
     {"Photos",   LV_SYMBOL_IMAGE,     0xab47bc},
     // {"Settings", LV_SYMBOL_SETTINGS,  0x78909c},
-    {"Clock",    LV_SYMBOL_BELL,      0xffa726},
-    {"Files",    LV_SYMBOL_DIRECTORY, 0x66bb6a},
+    // {"Clock",    LV_SYMBOL_BELL,      0xffa726},
     {"Games",    LV_SYMBOL_PLAY,      0x26a69a},
     // {"Video",    LV_SYMBOL_VIDEO,     0x5c6bc0},
     // {"Phone",    LV_SYMBOL_CALL,      0x26a69a},
