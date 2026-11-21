@@ -12,6 +12,8 @@
 
 int main(void)
 {
+    setenv("TZ", "CST-8", 1);   /* 中国标准时间，不依赖 tzdata */
+    tzset();
     /*LittlevGL init*/
     lv_init();
 

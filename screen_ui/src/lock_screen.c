@@ -8,6 +8,7 @@
  */
 
 #include "../include/lock_screen.h"
+#include "../include/weather_box.h"
 
 /* 背景图资源：由 screen_ui/imgs/mountain.c 导出，1024x600 */
 LV_IMG_DECLARE(mountain);
@@ -43,6 +44,10 @@ void lock_screen_show(void (*on_unlock)(void))
     lv_obj_set_style_text_font(time_label, &lv_font_montserrat_48, 0);
     lv_obj_align(time_label, LV_ALIGN_TOP_MID, 0, 80);
 
+    /* 天气卡片：放在左上角，距屏幕左边、上边各 40px */
+    lv_obj_t *weather_box = weather_box_create(scr);
+    lv_obj_align(weather_box, LV_ALIGN_TOP_LEFT, 40, 40);
+
     /* 解锁滑块 */
     lv_obj_t *slider = lv_slider_create(scr);
     lv_obj_set_size(slider, lv_pct(70), 50);
@@ -56,7 +61,7 @@ void lock_screen_show(void (*on_unlock)(void))
     lv_obj_set_style_radius(slider, 25, LV_PART_MAIN);
 
     /* 已滑动部分（指示条） */
-    lv_obj_set_style_bg_color(slider, lv_color_hex(0x66ccff), LV_PART_INDICATOR);
+    lv_obj_set_style_bg_color(slider, lv_color_hex(0x3399ff), LV_PART_INDICATOR);
     lv_obj_set_style_bg_opa(slider, LV_OPA_COVER, LV_PART_INDICATOR);
     lv_obj_set_style_radius(slider, 25, LV_PART_INDICATOR);
 
