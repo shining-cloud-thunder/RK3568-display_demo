@@ -14,7 +14,7 @@ extern "C" {
 
 /* 天气数据：后续接网络或传感器时，只要填这个结构体即可 */
 typedef struct {
-    const char *city;         /* 城市名（暂用英文，避免 CJK 字体依赖） */
+    char        city[32];     /* 城市名（暂用英文，避免 CJK 字体依赖） */
     int         temperature;  /* 摄氏度 */
     const char *description;  /* 天气描述，如 Clear / Cloudy */
     int         feels_like;   /* 体感温度，摄氏度 */

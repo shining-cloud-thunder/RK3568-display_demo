@@ -71,7 +71,8 @@ int main(void)
     /*显示划屏解锁界面，解锁成功后进入主页面*/
     lock_screen_show(home_screen_show);
 
-    /* 启动时拉取一次从化天气；失败则卡片保留占位显示 */
+    /* 启动时拉取一次天气；位置优先用上次保存的城市 */
+    weather_service_load_location();
     weather_info_t weather;
     if(weather_service_fetch(&weather)) {
         weather_box_update(&weather);

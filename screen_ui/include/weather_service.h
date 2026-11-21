@@ -1,6 +1,6 @@
 /**
  * @file weather_service.h
- * @brief 从化（广东广州）实时天气获取，启动时拉取一次
+ * @brief 天气数据服务：天气页位置 + 锁屏位置，支持锁屏跟随开关
  */
 
 #ifndef WEATHER_SERVICE_H
@@ -12,35 +12,70 @@
 extern "C" {
 #endif
 
+/* 天气位置（城市名 + 经纬度） */
+typedef struct {
+    char   name[32];
+    double latitude;
+    double longitude;
+} weather_location_t;
+
 /**
- * 拉取一次从化当前天气（Open-Meteo，免 key）。
- * 成功返回 1 并填充 info；失败返回 0，info 保持不变。
- * 依赖板子上有 curl 或 wget 可执行文件，且系统时间正确（HTTPS 证书校验）。
+ * 同步拉取一次「锁屏位置」的实时天气（启动时调用，成功返回 1）。
  */
 int weather_service_fetch(weather_info_t *info);
 
 /**
- * 启动后台刷新线程：每 interval_sec 秒拉取一次，只拉一次即停止调用本函数。
- * 网络请求在独立线程里做，不阻塞 LVGL；结果用 weather_service_poll() 取。
+ * 启动后台刷新线程：每 interval_sec 秒拉一次天气页位置和锁屏位置。
+ * 网络请求在独立线程里做，不阻塞 LVGL。
  */
 void weather_service_start_periodic(unsigned interval_sec);
 
 /**
- * 取后台线程新拉到的数据。
- * 有新数据返回 1 并填充 info；没有则返回 0（info 不变）。
+ * 取后台线程新拉到的「锁屏位置」数据（供锁屏天气卡片使用）。
+ * 有新数据返回 1 并填充 info；没有则返回 0。
  */
 int weather_service_poll(weather_info_t *info);
 
 /**
- * 读取最近一次成功拉取到的天气快照（不消费、不影响 poll）。
- * 有数据返回 1，从未成功过返回 0。
+ * 读取「天气页位置」的最近快照，有数据返回 1。
  */
-int weather_service_get(weather_info_t *info);
+int weather_service_page_get(weather_info_t *info);
 
 /**
- * 快照版本号：每次拉取成功自增，页面可用它判断是否需要刷新。
+ * 天气页快照版本号：每次成功拉取天气页位置时自增。
  */
-unsigned weather_service_version(void);
+unsigned weather_service_page_version(void);
+
+/**
+ * 从 /root/.weather_location 读取上次选择的城市和锁屏跟随状态。
+ */
+void weather_service_load_location(void);
+
+/**
+ * 切换天气页城市并立即触发刷新；锁屏跟随开启时同步锁屏位置。
+ */
+void weather_service_select_city(const char *name, double latitude, double longitude);
+
+/**
+ * 读取天气页当前选择的位置。
+ */
+void weather_service_page_get_location(weather_location_t *location);
+
+/**
+ * 设置锁屏是否跟随天气页城市：
+ * 开启 -> 锁屏显示当前选中城市；关闭 -> 锁屏固定显示从化。
+ */
+void weather_service_set_lock_follow(int follow);
+
+/**
+ * 读取锁屏跟随开关状态。
+ */
+int weather_service_get_lock_follow(void);
+
+/**
+ * 立即请求一次刷新（唤醒后台线程，不等下一个刷新周期）。
+ */
+void weather_service_request_refresh(void);
 
 #ifdef __cplusplus
 }

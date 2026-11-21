@@ -306,10 +306,7 @@ static void up_btn_cb(lv_event_t *e)
 
 static void back_btn_cb(lv_event_t *e)
 {
-    lv_obj_t *page = (lv_obj_t *)lv_event_get_user_data(e);
-
-    /* 由主页模块播放逆向"收缩回图标"转场，并负责切回主页、删除本页 */
-    home_screen_close_app(page);
+    home_screen_close_app((lv_obj_t *)lv_event_get_user_data(e));
 }
 
 static void page_deleted_cb(lv_event_t *e)
@@ -335,7 +332,6 @@ static void page_deleted_cb(lv_event_t *e)
 
 lv_obj_t *files_page_create(const app_def_t *app)
 {
-    /* 返回转场由主页模块统一处理，这里只负责建页面 */
     snprintf(s_path, sizeof(s_path), "%s", FILES_START_PATH);
 
     lv_obj_t *scr = lv_obj_create(NULL);
