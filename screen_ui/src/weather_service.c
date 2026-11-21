@@ -155,6 +155,7 @@ static unsigned s_page_version = 0;
 
 static weather_info_t s_lock_latest;
 static int s_lock_has_new = 0;
+static int s_lock_has_data = 0;   /* 是否已成功拉取过（供重建后的锁屏回填） */
 
 static int s_started = 0;
 
@@ -233,6 +234,7 @@ static void store_lock(const weather_info_t *info)
     pthread_mutex_lock(&s_lock);
     s_lock_latest = *info;
     s_lock_has_new = 1;
+    s_lock_has_data = 1;
     pthread_mutex_unlock(&s_lock);
 }
 
@@ -341,6 +343,22 @@ int weather_service_poll(weather_info_t *info)
     pthread_mutex_unlock(&s_lock);
 
     return has_new;
+}
+
+int weather_service_lock_get(weather_info_t *info)
+{
+    if(info == NULL) {
+        return 0;
+    }
+
+    pthread_mutex_lock(&s_lock);
+    int has_data = s_lock_has_data;
+    if(has_data) {
+        *info = s_lock_latest;
+    }
+    pthread_mutex_unlock(&s_lock);
+
+    return has_data;
 }
 
 int weather_service_page_get(weather_info_t *info)

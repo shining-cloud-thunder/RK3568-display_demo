@@ -252,7 +252,20 @@ lv_obj_t *weather_page_create(const app_def_t *app)
     s_follow_switch = lv_switch_create(bar);
     lv_obj_set_size(s_follow_switch, 48, 24);
     lv_obj_align(s_follow_switch, LV_ALIGN_RIGHT_MID, -16, 0);
-    lv_obj_set_style_bg_color(s_follow_switch, lv_color_white(), LV_PART_INDICATOR | LV_STATE_CHECKED);
+
+    /* 关闭态：深灰轨道；打开态：绿色轨道。两者对比明显，一眼能看出状态 */
+    lv_obj_set_style_bg_color(s_follow_switch, lv_color_hex(0x3f4a57), LV_PART_MAIN);
+    lv_obj_set_style_bg_opa(s_follow_switch, LV_OPA_COVER, LV_PART_MAIN);
+    lv_obj_set_style_border_width(s_follow_switch, 0, LV_PART_MAIN);
+
+    lv_obj_set_style_bg_color(s_follow_switch, lv_color_hex(0x2ecc71), LV_PART_INDICATOR | LV_STATE_CHECKED);
+    lv_obj_set_style_bg_opa(s_follow_switch, LV_OPA_COVER, LV_PART_INDICATOR | LV_STATE_CHECKED);
+
+    /* 滑块固定白色，在深灰/绿色轨道上都清晰 */
+    lv_obj_set_style_bg_color(s_follow_switch, lv_color_white(), LV_PART_KNOB);
+    lv_obj_set_style_bg_opa(s_follow_switch, LV_OPA_COVER, LV_PART_KNOB);
+    lv_obj_set_style_shadow_width(s_follow_switch, 0, 0);
+
     if(weather_service_get_lock_follow()) {
         lv_obj_add_state(s_follow_switch, LV_STATE_CHECKED);
     }

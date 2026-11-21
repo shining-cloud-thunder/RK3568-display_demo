@@ -27,6 +27,12 @@ void lock_screen_event_init(lv_obj_t *slider, lv_obj_t *hint_label,
                             void (*on_unlock)(void));
 
 /**
+ * 锁屏销毁时调用：停掉时间刷新定时器并清空控件指针，
+ * 避免下次重建锁屏前定时器访问已释放的 label。
+ */
+void lock_screen_event_deinit(void);
+
+/**
  * 滑块松手回调：判定解锁或回弹（注册到 LV_EVENT_RELEASED）。
  */
 void lock_screen_slider_released_cb(lv_event_t *e);

@@ -17,6 +17,9 @@ static lv_obj_t *s_date_label = NULL;
 
 static void (*s_on_unlock)(void) = NULL;
 
+/* 时间刷新定时器，锁屏销毁时要删掉，否则会访问已释放的 label */
+static lv_timer_t *s_time_timer = NULL;
+
 /* 回弹动画：把滑块当前值平滑拉回到 0 */
 static void slider_anim_exec_cb(void *var, int32_t v)
 {
@@ -61,6 +64,10 @@ void lock_screen_update_time_cb(lv_timer_t *t)
 {
     (void)t;
 
+    if(s_time_label == NULL || s_date_label == NULL) {
+        return;
+    }
+
     time_t now = time(NULL);
     struct tm *tm_now = localtime(&now);
 
@@ -89,5 +96,25 @@ void lock_screen_event_init(lv_obj_t *slider, lv_obj_t *hint_label,
 
     /* 事件注册也放在这里，界面文件只负责创建控件 */
     lv_obj_add_event_cb(s_slider, lock_screen_slider_released_cb, LV_EVENT_RELEASED, NULL);
-    lv_timer_create(lock_screen_update_time_cb, 1000, NULL);
+
+    /* 上一次的定时器若还在（极端情况）先删掉，保证同一时刻只有一个 */
+    if(s_time_timer) {
+        lv_timer_del(s_time_timer);
+        s_time_timer = NULL;
+    }
+    s_time_timer = lv_timer_create(lock_screen_update_time_cb, 1000, NULL);
+}
+
+void lock_screen_event_deinit(void)
+{
+    if(s_time_timer) {
+        lv_timer_del(s_time_timer);
+        s_time_timer = NULL;
+    }
+
+    s_slider = NULL;
+    s_hint_label = NULL;
+    s_time_label = NULL;
+    s_date_label = NULL;
+    s_unlocked = true;   /* 锁屏已销毁，屏蔽残留的回调 */
 }

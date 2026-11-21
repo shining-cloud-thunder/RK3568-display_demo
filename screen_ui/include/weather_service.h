@@ -37,6 +37,13 @@ void weather_service_start_periodic(unsigned interval_sec);
 int weather_service_poll(weather_info_t *info);
 
 /**
+ * 读取「锁屏位置」的最近快照（不消耗新数据标记）。
+ * 锁屏重建后用它立即回填，避免一直显示占位符。
+ * 有数据返回 1。
+ */
+int weather_service_lock_get(weather_info_t *info);
+
+/**
  * 读取「天气页位置」的最近快照，有数据返回 1。
  */
 int weather_service_page_get(weather_info_t *info);

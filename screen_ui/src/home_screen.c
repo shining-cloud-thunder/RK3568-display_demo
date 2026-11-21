@@ -4,6 +4,7 @@
  */
 
 #include "../include/home_screen.h"
+#include "../include/lock_screen.h"
 
 /*
  * 应用图标表：每一项就是主页上的一个 App。
@@ -85,6 +86,13 @@ static void create_app_icon(lv_obj_t *parent, const app_def_t *app)
     lv_obj_add_event_cb(btn, home_screen_app_clicked_cb, LV_EVENT_CLICKED, (void *)app);
 }
 
+/* 右上角“Lock”按钮：回到锁屏，解锁后仍回到主页 */
+static void lock_btn_clicked_cb(lv_event_t *e)
+{
+    (void)e;
+    lock_screen_show(home_screen_show);
+}
+
 void home_screen_show(void)
 {
     /* 重建主页时清掉可能残留的转场状态 */
@@ -102,6 +110,28 @@ void home_screen_show(void)
     lv_obj_set_style_text_color(title, lv_color_white(), 0);
     lv_obj_align(title, LV_ALIGN_TOP_LEFT, 40, 30);
 
+    /*
+     * 右上角锁屏按钮：
+     * 标题在左上、网格从 y≈110 才开始，右上角是空的，放在这里不遮挡图标，
+     * 也符合“锁屏/电源”类全局操作通常靠角落的直觉。
+     */
+    lv_obj_t *lock_btn = lv_btn_create(scr);
+    lv_obj_set_size(lock_btn, 116, 44);
+    lv_obj_align(lock_btn, LV_ALIGN_TOP_RIGHT, -40, 26);
+    lv_obj_set_style_radius(lock_btn, 22, 0);
+    lv_obj_set_style_bg_color(lock_btn, lv_color_hex(0x232a33), 0);
+    lv_obj_set_style_bg_opa(lock_btn, LV_OPA_COVER, 0);
+    /* 按下时略微提亮，给出反馈 */
+    lv_obj_set_style_bg_color(lock_btn, lv_color_hex(0x333c48), LV_STATE_PRESSED);
+    lv_obj_set_style_shadow_width(lock_btn, 0, 0);
+    lv_obj_add_event_cb(lock_btn, lock_btn_clicked_cb, LV_EVENT_CLICKED, NULL);
+
+    lv_obj_t *lock_text = lv_label_create(lock_btn);
+    lv_label_set_text(lock_text, "Lock");
+    lv_obj_set_style_text_font(lock_text, &lv_font_montserrat_14, 0);
+    lv_obj_set_style_text_color(lock_text, lv_color_hex(0xe6e8ea), 0);
+    lv_obj_center(lock_text);
+
     /* 图标网格容器（固定 4 列宽度，保证每行 4 个） */
     lv_obj_t *grid = lv_obj_create(scr);
     lv_obj_remove_style_all(grid);
@@ -118,5 +148,6 @@ void home_screen_show(void)
         create_app_icon(grid, &s_apps[i]);
     }
 
-    lv_scr_load(scr);
+    /* auto_del：解锁进来后自动释放已不可见的锁屏，避免屏幕和定时器堆积 */
+    lv_scr_load_anim(scr, LV_SCR_LOAD_ANIM_NONE, 0, 0, true);
 }

@@ -9,9 +9,17 @@
 
 #include "../include/lock_screen.h"
 #include "../include/weather_box.h"
+#include "../include/weather_service.h"
 
 /* 背景图资源：由 screen_ui/imgs/mountain.c 导出，1024x600 */
 LV_IMG_DECLARE(mountain);
+
+/* 锁屏被销毁时（切到主页）停掉定时器，防止访问已释放的控件 */
+static void lock_screen_deleted_cb(lv_event_t *e)
+{
+    (void)e;
+    lock_screen_event_deinit();
+}
 
 void lock_screen_show(void (*on_unlock)(void))
 {
@@ -48,6 +56,12 @@ void lock_screen_show(void (*on_unlock)(void))
     lv_obj_t *weather_box = weather_box_create(scr);
     lv_obj_align(weather_box, LV_ALIGN_TOP_LEFT, 40, 40);
 
+    /* 重新进锁屏时卡片是新建的，先用服务里的最近快照回填，避免显示占位符 */
+    weather_info_t weather;
+    if(weather_service_lock_get(&weather)) {
+        weather_box_update(&weather);
+    }
+
     /* 解锁滑块 */
     lv_obj_t *slider = lv_slider_create(scr);
     lv_obj_set_size(slider, lv_pct(70), 50);
@@ -80,5 +94,8 @@ void lock_screen_show(void (*on_unlock)(void))
     /* 控件都创建好了，绑定、事件注册和定时器都交给事件模块 */
     lock_screen_event_init(slider, hint_label, time_label, date_label, on_unlock);
 
-    lv_scr_load(scr);
+    lv_obj_add_event_cb(scr, lock_screen_deleted_cb, LV_EVENT_DELETE, NULL);
+
+    /* auto_del：切走后自动释放旧屏幕（主页），避免反复锁屏/解锁泄漏 */
+    lv_scr_load_anim(scr, LV_SCR_LOAD_ANIM_NONE, 0, 0, true);
 }
