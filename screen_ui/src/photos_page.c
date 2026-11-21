@@ -543,6 +543,11 @@ static void create_tile(int photo_index, int slot)
     lv_obj_set_size(area, THUMB_W, THUMB_H);
     lv_obj_set_pos(area, 0, 0);
     lv_obj_clear_flag(area, LV_OBJ_FLAG_SCROLLABLE);
+    /*
+     * lv_obj 默认是可点击的，如果不清掉，点在图片上时事件会被这个容器吃掉，
+     * 只有点卡片四周的留白才会触发整卡片的点击。清掉后点击可以穿透到 tile。
+     */
+    lv_obj_clear_flag(area, LV_OBJ_FLAG_CLICKABLE);
 
     if(load_image(s_photos[photo_index].name, THUMB_W, THUMB_H, &s_thumbs[slot])) {
         lv_obj_t *img = lv_img_create(area);
