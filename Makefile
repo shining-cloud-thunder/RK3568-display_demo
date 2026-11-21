@@ -2,6 +2,8 @@ CC = aarch64-linux-gcc
 LVGL_DIR_NAME ?= lvgl
 LVGL_DIR ?= ${shell pwd}
 CFLAGS ?= -O3 -g0 -I$(LVGL_DIR)/ -I$(LVGL_DIR)/screen_ui/inlucde -Wall -Wshadow -Wundef -Wmissing-prototypes -Wno-discarded-qualifiers -Wall -Wextra -Wno-unused-function -Wno-error=strict-prototypes -Wpointer-arith -fno-strict-aliasing -Wno-error=cpp -Wuninitialized -Wmaybe-uninitialized -Wno-unused-parameter -Wno-missing-field-initializers -Wtype-limits -Wsizeof-pointer-memaccess -Wno-format-nonliteral -Wno-cast-qual -Wunreachable-code -Wno-switch-default -Wreturn-type -Wmultichar -Wformat-security -Wno-ignored-qualifiers -Wno-error=pedantic -Wno-sign-compare -Wno-error=missing-prototypes -Wdouble-promotion -Wclobbered -Wdeprecated -Wempty-body -Wtype-limits -Wstack-usage=2048 -Wno-unused-value -Wno-unused-parameter -Wno-missing-field-initializers -Wuninitialized -Wmaybe-uninitialized -Wall -Wextra -Wno-unused-parameter -Wno-missing-field-initializers -Wtype-limits -Wsizeof-pointer-memaccess -Wno-format-nonliteral -Wpointer-arith -Wno-cast-qual -Wmissing-prototypes -Wunreachable-code -Wno-switch-default -Wreturn-type -Wmultichar -Wno-discarded-qualifiers -Wformat-security -Wno-ignored-qualifiers -Wno-sign-compare
+# 生成头文件依赖，避免改了结构体/头文件后旧 .o 不重编导致 ABI 不一致
+CFLAGS += -MMD -MP
 LDFLAGS ?= -lm -pthread
 BIN = demo
 
@@ -19,6 +21,7 @@ CSRCS += $(shell find $(LVGL_DIR)/screen_ui -name "*.c")
 # CSRCS += $(shell find $(LVGL_DIR)/my_screen/src -name "*.c")
 
 OBJEXT ?= .o
+
 
 # 所有 .o 平铺到 build/ 下
 COBJS   = $(addprefix $(OBJDIR)/, $(notdir $(CSRCS:.c=$(OBJEXT))))
@@ -48,3 +51,6 @@ default: $(AOBJS) $(COBJS) $(MAINOBJ)
 clean:
 	rm -f $(BIN)
 	rm -rf $(OBJDIR)
+
+# 自动引入 gcc 生成的头文件依赖（.d 文件）
+-include $(OBJS:.o=.d) $(MAINOBJ:.o=.d)

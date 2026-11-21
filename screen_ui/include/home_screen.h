@@ -35,6 +35,12 @@ void home_screen_app_clicked_cb(lv_event_t *e);
  */
 void home_screen_event_reset(void);
 
+/**
+ * 关闭当前 App 并逆向播放"同色遮罩收缩回图标"的转场。
+ * app_page 为当前 App 页面对象，函数内部会切回主页并删除它。
+ */
+void home_screen_close_app(lv_obj_t *app_page);
+
 #ifdef __cplusplus
 }
 #endif

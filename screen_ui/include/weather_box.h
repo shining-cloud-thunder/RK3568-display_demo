@@ -17,7 +17,17 @@ typedef struct {
     const char *city;         /* 城市名（暂用英文，避免 CJK 字体依赖） */
     int         temperature;  /* 摄氏度 */
     const char *description;  /* 天气描述，如 Clear / Cloudy */
+    int         feels_like;   /* 体感温度，摄氏度 */
+    int         humidity;     /* 相对湿度，% */
+    int         wind_speed;   /* 风速，km/h */
+    double      precipitation;/* 当前降水量，mm */
+    int         is_day;       /* 1 白天，0 夜晚 */
 } weather_info_t;
+
+/**
+ * 按天气描述选图标，没匹配到返回 NULL（调用方自行隐藏图片）。
+ */
+const lv_img_dsc_t *weather_icon_for(const char *description);
 
 /**
  * 创建天气卡片（初始为占位显示，数据由调用方通过 weather_box_update() 推送）。

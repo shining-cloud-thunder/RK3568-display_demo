@@ -23,7 +23,7 @@ static lv_obj_t *s_city_label = NULL;
 static lv_obj_t *s_desc_label = NULL;
 
 /* 描述关键字 -> 图标；没匹配到就隐藏图标 */
-static const lv_img_dsc_t *weather_icon_for(const char *desc)
+const lv_img_dsc_t *weather_icon_for(const char *desc)
 {
     if(desc == NULL) {
         return NULL;

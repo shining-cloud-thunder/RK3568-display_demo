@@ -31,6 +31,17 @@ void weather_service_start_periodic(unsigned interval_sec);
  */
 int weather_service_poll(weather_info_t *info);
 
+/**
+ * 读取最近一次成功拉取到的天气快照（不消费、不影响 poll）。
+ * 有数据返回 1，从未成功过返回 0。
+ */
+int weather_service_get(weather_info_t *info);
+
+/**
+ * 快照版本号：每次拉取成功自增，页面可用它判断是否需要刷新。
+ */
+unsigned weather_service_version(void);
+
 #ifdef __cplusplus
 }
 #endif
