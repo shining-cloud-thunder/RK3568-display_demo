@@ -20,9 +20,7 @@ typedef struct {
 } weather_info_t;
 
 /**
- * 创建天气卡片。
- * 当前使用内置模拟数据（每 4 秒轮换一次），接入真实数据后
- * 删掉内部的 mock timer，改为调用方推送 weather_box_update() 即可。
+ * 创建天气卡片（初始为占位显示，数据由调用方通过 weather_box_update() 推送）。
  */
 lv_obj_t *weather_box_create(lv_obj_t *parent);
 

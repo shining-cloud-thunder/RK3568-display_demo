@@ -3,12 +3,27 @@
 #include "lv_drivers/indev/evdev.h"
 #include "screen_ui/include/lock_screen.h"
 #include "screen_ui/include/home_screen.h"
+#include "screen_ui/include/weather_box.h"
+#include "screen_ui/include/weather_service.h"
 #include <unistd.h>
+#include <stdlib.h>
 #include <pthread.h>
 #include <time.h>
 #include <sys/time.h>
 
 #define DISP_BUF_SIZE (8 * 1024 * 1024)
+#define WEATHER_REFRESH_SEC 60
+
+/* 后台线程拉到新天气后，由 LVGL 线程在这里刷新卡片 */
+static void weather_refresh_cb(lv_timer_t *t)
+{
+    (void)t;
+
+    weather_info_t info;
+    if(weather_service_poll(&info)) {
+        weather_box_update(&info);
+    }
+}
 
 int main(void)
 {
@@ -55,6 +70,16 @@ int main(void)
 
     /*显示划屏解锁界面，解锁成功后进入主页面*/
     lock_screen_show(home_screen_show);
+
+    /* 启动时拉取一次从化天气；失败则卡片保留占位显示 */
+    weather_info_t weather;
+    if(weather_service_fetch(&weather)) {
+        weather_box_update(&weather);
+    }
+
+    /* 之后每 60 秒后台刷新一次，网络请求不阻塞界面 */
+    weather_service_start_periodic(WEATHER_REFRESH_SEC);
+    lv_timer_create(weather_refresh_cb, 500, NULL);
 
     /*Handle LitlevGL tasks (tickless mode)*/
     while(1) {
