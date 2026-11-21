@@ -11,7 +11,7 @@
 #include "../include/weather_box.h"
 #include "../include/weather_service.h"
 
-/* 背景图资源：由 screen_ui/imgs/mountain.c 导出，1024x600 */
+/* 背景图资源：screen_ui/imgs/mountain.c，1024x600 的 SJPG 压缩图 */
 LV_IMG_DECLARE(mountain);
 
 /* 锁屏被销毁时（切到主页）停掉定时器，防止访问已释放的控件 */
