@@ -139,29 +139,6 @@ lv_obj_t *weather_page_create(const app_def_t *app)
     lv_obj_set_style_text_color(title, lv_color_white(), 0);
     lv_obj_align(title, LV_ALIGN_LEFT_MID, 76, 0);
 
-    /* 锁屏跟随开关 */
-    lv_obj_t *follow_label = lv_label_create(bar);
-    lv_label_set_text(follow_label, "锁屏显示");
-    lv_obj_set_style_text_font(follow_label, &SourceHanSansCN_Medium_14, 0);
-    lv_obj_set_style_text_color(follow_label, lv_color_white(), 0);
-    lv_obj_align(follow_label, LV_ALIGN_RIGHT_MID, -78, 0);
-
-    lv_obj_t *follow_switch = lv_switch_create(bar);
-    lv_obj_set_size(follow_switch, 48, 24);
-    lv_obj_align(follow_switch, LV_ALIGN_RIGHT_MID, -16, 0);
-
-    /* 关闭态：深灰轨道；打开态：绿色轨道 */
-    lv_obj_set_style_bg_color(follow_switch, lv_color_hex(0x3f4a57), LV_PART_MAIN);
-    lv_obj_set_style_bg_opa(follow_switch, LV_OPA_COVER, LV_PART_MAIN);
-    lv_obj_set_style_border_width(follow_switch, 0, LV_PART_MAIN);
-
-    lv_obj_set_style_bg_color(follow_switch, lv_color_hex(0x2ecc71), LV_PART_INDICATOR | LV_STATE_CHECKED);
-    lv_obj_set_style_bg_opa(follow_switch, LV_OPA_COVER, LV_PART_INDICATOR | LV_STATE_CHECKED);
-
-    lv_obj_set_style_bg_color(follow_switch, lv_color_white(), LV_PART_KNOB);
-    lv_obj_set_style_bg_opa(follow_switch, LV_OPA_COVER, LV_PART_KNOB);
-    lv_obj_set_style_shadow_width(follow_switch, 0, 0);
-
     /* 左侧卡片：面包屑 + 省/市列表 + 字母索引 */
     lv_obj_t *left = lv_obj_create(scr);
     lv_obj_remove_style_all(left);
@@ -235,6 +212,29 @@ lv_obj_t *weather_page_create(const app_def_t *app)
     lv_label_set_text(desc, "");
     lv_obj_set_style_text_font(desc, &SourceHanSansCN_Medium_24, 0);
     lv_obj_set_style_text_color(desc, lv_color_hex(SUB_TEXT), 0);
+
+    /* 锁屏跟随开关：放在右侧当前天气框的右上角 */
+    lv_obj_t *follow_label = lv_label_create(detail);
+    lv_label_set_text(follow_label, "锁屏显示");
+    lv_obj_set_style_text_font(follow_label, &SourceHanSansCN_Medium_14, 0);
+    lv_obj_set_style_text_color(follow_label, lv_color_hex(0xb0b6bd), 0);
+    lv_obj_align(follow_label, LV_ALIGN_TOP_RIGHT, -66, 20);
+
+    lv_obj_t *follow_switch = lv_switch_create(detail);
+    lv_obj_set_size(follow_switch, 48, 24);
+    lv_obj_align(follow_switch, LV_ALIGN_TOP_RIGHT, -8, 16);
+
+    /* 关闭态：深灰轨道；打开态：绿色轨道 */
+    lv_obj_set_style_bg_color(follow_switch, lv_color_hex(0x3f4a57), LV_PART_MAIN);
+    lv_obj_set_style_bg_opa(follow_switch, LV_OPA_COVER, LV_PART_MAIN);
+    lv_obj_set_style_border_width(follow_switch, 0, LV_PART_MAIN);
+
+    lv_obj_set_style_bg_color(follow_switch, lv_color_hex(0x2ecc71), LV_PART_INDICATOR | LV_STATE_CHECKED);
+    lv_obj_set_style_bg_opa(follow_switch, LV_OPA_COVER, LV_PART_INDICATOR | LV_STATE_CHECKED);
+
+    lv_obj_set_style_bg_color(follow_switch, lv_color_white(), LV_PART_KNOB);
+    lv_obj_set_style_bg_opa(follow_switch, LV_OPA_COVER, LV_PART_KNOB);
+    lv_obj_set_style_shadow_width(follow_switch, 0, 0);
 
     /* 五个指标：3 + 2 排布 */
     lv_obj_t *grid = lv_obj_create(detail);
