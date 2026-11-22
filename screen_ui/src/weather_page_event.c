@@ -22,17 +22,16 @@ const lv_img_dsc_t *weather_page_icon_for(const char *desc)
         return NULL;
     }
 
-    if(strstr(desc, "Rain") || strstr(desc, "Drizzle") ||
-       strstr(desc, "Shower") || strstr(desc, "Thunder")) {
+    if(strstr(desc, "雨") || strstr(desc, "雷")) {
         return &rainy;
     }
-    if(strstr(desc, "Snow") || strstr(desc, "Sleet")) {
+    if(strstr(desc, "雪")) {
         return &snowy;
     }
-    if(strstr(desc, "Cloud") || strstr(desc, "Overcast") || strstr(desc, "Fog")) {
+    if(strstr(desc, "云") || strstr(desc, "阴") || strstr(desc, "雾")) {
         return &duoyun;
     }
-    if(strstr(desc, "Clear") || strstr(desc, "Sun")) {
+    if(strstr(desc, "晴")) {
         return &sunny;
     }
 
@@ -72,7 +71,7 @@ static void update_ui(const weather_info_t *info)
 
     snprintf(buf, sizeof(buf), "%d°C", info->temperature);
     lv_label_set_text(s_ui.temp, buf);
-    lv_label_set_text(s_ui.city, info->city);
+    lv_label_set_text(s_ui.city, weather_service_city_display(info->city));
     lv_label_set_text(s_ui.desc, info->description ? info->description : "");
 
     const lv_img_dsc_t *icon = weather_page_icon_for(info->description);
@@ -137,8 +136,8 @@ static void city_row_cb(lv_event_t *e)
     s_selected = index;
     update_highlight(index);
 
-    lv_label_set_text(s_ui.city, k_cities[index].name);
-    lv_label_set_text(s_ui.desc, "Loading...");
+    lv_label_set_text(s_ui.city, weather_service_city_display(k_cities[index].name));
+    lv_label_set_text(s_ui.desc, "加载中…");
     weather_service_select_city(k_cities[index].name,
                                 k_cities[index].latitude,
                                 k_cities[index].longitude);
@@ -181,7 +180,8 @@ void weather_page_event_init(const weather_page_ui_t *ui)
 
     /* 城市列表（左右布局固定，由事件模块填充） */
     for(int i = 0; i < CITY_COUNT; i++) {
-        s_rows[i] = weather_page_ui_add_city_row(s_ui.city_list, k_cities[i].name);
+        s_rows[i] = weather_page_ui_add_city_row(s_ui.city_list,
+                                                 weather_service_city_display(k_cities[i].name));
         if(s_rows[i] != NULL) {
             lv_obj_add_event_cb(s_rows[i], city_row_cb, LV_EVENT_CLICKED, (void *)(intptr_t)i);
         }

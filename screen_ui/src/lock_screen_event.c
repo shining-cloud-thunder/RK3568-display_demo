@@ -167,7 +167,7 @@ void lock_screen_slider_released_cb(lv_event_t *e)
         /* 滑到最右：解锁 */
         s_unlocked = true;
         lv_slider_set_value(slider, 1000, LV_ANIM_ON);
-        lv_label_set_text(s_hint_label, "Unlocked");
+        lv_label_set_text(s_hint_label, "已解锁");
 
         if(s_on_unlock) {
             s_on_unlock();
@@ -218,7 +218,7 @@ void lock_screen_slider_value_cb(lv_event_t *e)
         return;
     }
 
-    /* 已解锁时保留 "Unlocked" 文案，不再淡出 */
+    /* 已解锁时保留 "已解锁" 文案，不再淡出 */
     if(s_unlocked) {
         lv_obj_set_style_text_opa(s_hint_label, LV_OPA_COVER, 0);
         return;
@@ -252,7 +252,7 @@ void lock_screen_weather_update(const weather_info_t *info)
     char buf[16];
     snprintf(buf, sizeof(buf), "%d°C", info->temperature);
     lv_label_set_text(s_weather_temp, buf);
-    lv_label_set_text(s_weather_city, info->city);
+    lv_label_set_text(s_weather_city, weather_service_city_display(info->city));
     lv_label_set_text(s_weather_desc, info->description ? info->description : "");
 
     const lv_img_dsc_t *icon = weather_page_icon_for(info->description);

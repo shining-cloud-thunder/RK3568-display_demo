@@ -39,53 +39,83 @@
 
 static const weather_location_t k_default_location = {"Conghua", 23.548, 113.586};
 
-/* WMO 天气代码 -> 卡片用英文描述（避免引入 CJK 字体） */
+/* WMO 天气代码 -> 中文描述（锁屏、主页胶囊、天气页共用） */
 static const char *wmo_to_desc(int code)
 {
     if(code == 0) {
-        return "Clear";
+        return "晴";
     }
     if(code == 1) {
-        return "Mainly Clear";
+        return "晴间多云";
     }
     if(code == 2) {
-        return "Partly Cloudy";
+        return "多云";
     }
     if(code == 3) {
-        return "Cloudy";
+        return "阴";
     }
     if(code == 45 || code == 48) {
-        return "Fog";
+        return "雾";
     }
     if(code >= 51 && code <= 57) {
-        return "Drizzle";
+        return "毛毛雨";
     }
     if(code == 61) {
-        return "Light Rain";
+        return "小雨";
     }
     if(code == 63) {
-        return "Rain";
+        return "中雨";
     }
     if(code == 65) {
-        return "Heavy Rain";
+        return "大雨";
     }
     if(code == 66 || code == 67) {
-        return "Freezing Rain";
+        return "冻雨";
     }
     if(code >= 71 && code <= 77) {
-        return "Snow";
+        return "雪";
     }
     if(code >= 80 && code <= 82) {
-        return "Rain Showers";
+        return "阵雨";
     }
     if(code == 85 || code == 86) {
-        return "Snow Showers";
+        return "阵雪";
     }
     if(code >= 95) {
-        return "Thunderstorm";
+        return "雷雨";
     }
 
-    return "Unknown";
+    return "未知";
+}
+
+/* 城市内部名（也用于持久化）-> 显示名 */
+const char *weather_service_city_display(const char *name)
+{
+    static const struct {
+        const char *internal;
+        const char *display;
+    } k_names[] = {
+        {"Conghua",  "从化"},
+        {"Guangzhou", "广州"},
+        {"Shenzhen",  "深圳"},
+        {"Foshan",    "佛山"},
+        {"Dongguan",  "东莞"},
+        {"Chengdu",   "成都"},
+        {"Shanghai",  "上海"},
+        {"Beijing",   "北京"},
+    };
+
+    if(name == NULL) {
+        return "";
+    }
+
+    for(size_t i = 0; i < sizeof(k_names) / sizeof(k_names[0]); i++) {
+        if(strcmp(name, k_names[i].internal) == 0) {
+            return k_names[i].display;
+        }
+    }
+
+    return name;
 }
 
 /* 执行命令并读回 stdout，命令不存在或没有输出都算失败 */

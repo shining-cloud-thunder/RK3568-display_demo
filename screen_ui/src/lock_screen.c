@@ -8,6 +8,7 @@
  */
 
 #include "../include/lock_screen.h"
+#include "../include/ui_fonts.h"
 
 /* 天气图标资源：由 screen_ui/imgs/sunny.c 导出 */
 LV_IMG_DECLARE(sunny);
@@ -138,13 +139,13 @@ void lock_screen_show(void (*on_unlock)(void))
     lv_obj_clear_flag(weather_col, LV_OBJ_FLAG_SCROLLABLE);
 
     lv_obj_t *weather_city = lv_label_create(weather_col);
-    lv_label_set_text(weather_city, "Conghua");
-    lv_obj_set_style_text_font(weather_city, &lv_font_montserrat_14, 0);
+    lv_label_set_text(weather_city, "从化");
+    lv_obj_set_style_text_font(weather_city, &SourceHanSansCN_Medium_14, 0);
     lv_obj_set_style_text_color(weather_city, lv_color_white(), 0);
 
     lv_obj_t *weather_desc = lv_label_create(weather_col);
     lv_label_set_text(weather_desc, "");
-    lv_obj_set_style_text_font(weather_desc, &lv_font_montserrat_14, 0);
+    lv_obj_set_style_text_font(weather_desc, &SourceHanSansCN_Medium_14, 0);
     lv_obj_set_style_text_color(weather_desc, lv_color_hex(0xd0d4d8), 0);
 
     /* 解锁滑块：半透明毛玻璃槽 + 纯白旋钮 */
@@ -194,10 +195,10 @@ void lock_screen_show(void (*on_unlock)(void))
 
     /* 槽内提示文字：拖动时由事件模块逐渐淡出 */
     lv_obj_t *hint_label = lv_label_create(slider);
-    lv_label_set_text(hint_label, "Slide to unlock  " LV_SYMBOL_RIGHT);
+    lv_label_set_text(hint_label, "滑动解锁  →");
     lv_obj_set_style_text_color(hint_label, lv_color_white(), 0);
     lv_obj_set_style_text_opa(hint_label, LV_OPA_90, 0);
-    lv_obj_set_style_text_font(hint_label, &lv_font_montserrat_16, 0);
+    lv_obj_set_style_text_font(hint_label, &SourceHanSansCN_Medium_16, 0);
     lv_obj_set_style_text_letter_space(hint_label, 1, 0);
     lv_obj_align(hint_label, LV_ALIGN_CENTER, 20, 0);
 

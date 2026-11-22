@@ -175,7 +175,7 @@ static void files_rebuild(void)
 
     DIR *dir = opendir(s_path);
     if(dir == NULL) {
-        files_page_ui_add_message(s_ui.list, "Unable to open this folder");
+        files_page_ui_add_message(s_ui.list, "无法打开此文件夹");
         return;
     }
 
@@ -202,7 +202,7 @@ static void files_rebuild(void)
     closedir(dir);
 
     if(count == 0) {
-        files_page_ui_add_message(s_ui.list, "Empty folder");
+        files_page_ui_add_message(s_ui.list, "空文件夹");
         return;
     }
 

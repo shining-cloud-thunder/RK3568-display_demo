@@ -11,6 +11,7 @@
 
 #include "../include/weather_page.h"
 #include "../include/weather_service.h"
+#include "../include/ui_fonts.h"
 
 #include <stdio.h>
 
@@ -36,7 +37,7 @@ static lv_obj_t *create_metric(lv_obj_t *parent, const char *name, lv_obj_t **va
 
     lv_obj_t *title = lv_label_create(card);
     lv_label_set_text(title, name);
-    lv_obj_set_style_text_font(title, &lv_font_montserrat_14, 0);
+    lv_obj_set_style_text_font(title, &SourceHanSansCN_Medium_14, 0);
     lv_obj_set_style_text_color(title, lv_color_hex(SUB_TEXT), 0);
 
     lv_obj_t *value = lv_label_create(card);
@@ -65,7 +66,7 @@ lv_obj_t *weather_page_ui_add_city_row(lv_obj_t *list, const char *name)
 
     lv_obj_t *label = lv_label_create(row);
     lv_label_set_text(label, name);
-    lv_obj_set_style_text_font(label, &lv_font_montserrat_24, 0);
+    lv_obj_set_style_text_font(label, &SourceHanSansCN_Medium_24, 0);
     lv_obj_set_style_text_color(label, lv_color_white(), 0);
 
     return row;
@@ -116,14 +117,14 @@ lv_obj_t *weather_page_create(const app_def_t *app)
 
     lv_obj_t *title = lv_label_create(bar);
     lv_label_set_text(title, app->name);
-    lv_obj_set_style_text_font(title, &lv_font_montserrat_24, 0);
+    lv_obj_set_style_text_font(title, &SourceHanSansCN_Medium_24, 0);
     lv_obj_set_style_text_color(title, lv_color_white(), 0);
     lv_obj_align(title, LV_ALIGN_LEFT_MID, 76, 0);
 
     /* 锁屏跟随开关 */
     lv_obj_t *follow_label = lv_label_create(bar);
-    lv_label_set_text(follow_label, "Lock screen");
-    lv_obj_set_style_text_font(follow_label, &lv_font_montserrat_14, 0);
+    lv_label_set_text(follow_label, "锁屏显示");
+    lv_obj_set_style_text_font(follow_label, &SourceHanSansCN_Medium_14, 0);
     lv_obj_set_style_text_color(follow_label, lv_color_white(), 0);
     lv_obj_align(follow_label, LV_ALIGN_RIGHT_MID, -78, 0);
 
@@ -176,13 +177,13 @@ lv_obj_t *weather_page_create(const app_def_t *app)
     lv_obj_add_flag(icon, LV_OBJ_FLAG_HIDDEN);
 
     lv_obj_t *city = lv_label_create(top);
-    lv_label_set_text(city, "Conghua");
-    lv_obj_set_style_text_font(city, &lv_font_montserrat_24, 0);
+    lv_label_set_text(city, "从化");
+    lv_obj_set_style_text_font(city, &SourceHanSansCN_Medium_24, 0);
     lv_obj_set_style_text_color(city, lv_color_white(), 0);
 
     lv_obj_t *desc = lv_label_create(top);
     lv_label_set_text(desc, "");
-    lv_obj_set_style_text_font(desc, &lv_font_montserrat_24, 0);
+    lv_obj_set_style_text_font(desc, &SourceHanSansCN_Medium_24, 0);
     lv_obj_set_style_text_color(desc, lv_color_hex(SUB_TEXT), 0);
 
     /* 五个指标：3 + 2 排布 */
@@ -202,11 +203,11 @@ lv_obj_t *weather_page_create(const app_def_t *app)
     lv_obj_t *wind = NULL;
     lv_obj_t *precip = NULL;
 
-    create_metric(grid, "Temperature", &temp);
-    create_metric(grid, "Feels like", &feels);
-    create_metric(grid, "Humidity", &humidity);
-    create_metric(grid, "Wind", &wind);
-    create_metric(grid, "Rain", &precip);
+    create_metric(grid, "温度", &temp);
+    create_metric(grid, "体感温度", &feels);
+    create_metric(grid, "湿度", &humidity);
+    create_metric(grid, "风速", &wind);
+    create_metric(grid, "降水", &precip);
 
     weather_page_ui_t ui;
     ui.screen = scr;

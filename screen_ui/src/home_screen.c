@@ -13,6 +13,7 @@
 #include "../include/files_page.h"
 #include "../include/photos_page.h"
 #include "../include/weather_page.h"
+#include "../include/ui_fonts.h"
 
 #define SCREEN_W 1024
 
@@ -28,14 +29,14 @@
  * create 为 NULL 时点击会打开统一的 Coming soon 占位页。
  */
 static const app_def_t s_apps[] = {
-    {"Weather",  LV_SYMBOL_TINT,      0x29b6f6, weather_page_create, weather_page_badge},
-    {"Files",    LV_SYMBOL_DIRECTORY, 0x66bb6a, files_page_create,   NULL},
-    {"Photos",   LV_SYMBOL_IMAGE,     0xab47bc, photos_page_create,  photos_page_badge},
-    {"Music",    LV_SYMBOL_AUDIO,     0xef5350, NULL, NULL},
-    {"Games",    LV_SYMBOL_PLAY,      0x26a69a, NULL, NULL},
-    {"Clock",    LV_SYMBOL_BELL,      0xffa726, NULL, NULL},
-    {"Settings", LV_SYMBOL_SETTINGS,  0x78909c, NULL, NULL},
-    {"Video",    LV_SYMBOL_VIDEO,     0x5c6bc0, NULL, NULL},
+    {"天气", LV_SYMBOL_TINT,      0x29b6f6, weather_page_create, weather_page_badge},
+    {"文件", LV_SYMBOL_DIRECTORY, 0x66bb6a, files_page_create,   NULL},
+    {"相册", LV_SYMBOL_IMAGE,     0xab47bc, photos_page_create,  photos_page_badge},
+    {"音乐", LV_SYMBOL_AUDIO,     0xef5350, NULL, NULL},
+    {"游戏", LV_SYMBOL_PLAY,      0x26a69a, NULL, NULL},
+    {"时钟", LV_SYMBOL_BELL,      0xffa726, NULL, NULL},
+    {"设置", LV_SYMBOL_SETTINGS,  0x78909c, NULL, NULL},
+    {"视频", LV_SYMBOL_VIDEO,     0x5c6bc0, NULL, NULL},
 };
 
 #define APP_COUNT ((int)(sizeof(s_apps) / sizeof(s_apps[0])))
@@ -103,7 +104,7 @@ static void create_app_tile(lv_obj_t *parent, const app_def_t *app)
     lv_obj_set_width(name, TILE_W);
     lv_label_set_long_mode(name, LV_LABEL_LONG_DOT);
     lv_obj_set_style_text_align(name, LV_TEXT_ALIGN_CENTER, 0);
-    lv_obj_set_style_text_font(name, &lv_font_montserrat_16, 0);
+    lv_obj_set_style_text_font(name, &SourceHanSansCN_Medium_16, 0);
     lv_obj_set_style_text_color(name, lv_color_hex(0xe6e8ea), 0);
     lv_obj_set_pos(name, 0, 104);
 
@@ -203,7 +204,7 @@ void home_screen_show(void)
 
     lv_obj_t *date_label = lv_label_create(scr);
     lv_label_set_text(date_label, "---, --- --");
-    lv_obj_set_style_text_font(date_label, &lv_font_montserrat_14, 0);
+    lv_obj_set_style_text_font(date_label, &SourceHanSansCN_Medium_14, 0);
     lv_obj_set_style_text_color(date_label, lv_color_hex(0x8d939b), 0);
     lv_obj_set_pos(date_label, 42, 56);
 
@@ -222,8 +223,8 @@ void home_screen_show(void)
     lv_obj_set_pos(weather_temp, 40, 10);
 
     lv_obj_t *weather_desc = lv_label_create(chip);
-    lv_label_set_text(weather_desc, "Waiting for weather");
-    lv_obj_set_style_text_font(weather_desc, &lv_font_montserrat_14, 0);
+    lv_label_set_text(weather_desc, "等待天气数据");
+    lv_obj_set_style_text_font(weather_desc, &SourceHanSansCN_Medium_14, 0);
     lv_obj_set_style_text_color(weather_desc, lv_color_hex(0x9aa0a6), 0);
     lv_obj_set_pos(weather_desc, 92, 12);
 

@@ -477,7 +477,7 @@ static void scan_photos(void)
 
 const char *photos_page_badge(void)
 {
-    static char buf[8];
+    static char buf[16];
     int count = 0;
 
     DIR *dir = opendir(PHOTO_DIR);
@@ -565,13 +565,13 @@ static void update_nav(void)
 {
     if(s_photo_count == 0) {
         lv_label_set_text(s_ui.page_label, "0 / 0");
-        lv_label_set_text(s_ui.count_label, "No photos");
+        lv_label_set_text(s_ui.count_label, "暂无照片");
         lv_obj_clear_flag(s_ui.empty_box, LV_OBJ_FLAG_HIDDEN);
         return;
     }
 
     lv_label_set_text_fmt(s_ui.page_label, "%d / %d", s_page_index + 1, s_page_count);
-    lv_label_set_text_fmt(s_ui.count_label, "%d photos", s_photo_count);
+    lv_label_set_text_fmt(s_ui.count_label, "%d 张照片", s_photo_count);
     lv_obj_add_flag(s_ui.empty_box, LV_OBJ_FLAG_HIDDEN);
 }
 

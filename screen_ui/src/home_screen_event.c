@@ -6,6 +6,7 @@
 #include "../include/home_screen.h"
 #include "../include/lock_screen.h"
 #include "../include/weather_service.h"
+#include "../include/ui_fonts.h"
 
 #include <stdio.h>
 #include <time.h>
@@ -56,14 +57,14 @@ static lv_obj_t *app_page_create(const app_def_t *app)
     /* 页面标题 */
     lv_obj_t *title = lv_label_create(scr);
     lv_label_set_text(title, app->name);
-    lv_obj_set_style_text_font(title, &lv_font_montserrat_24, 0);
+    lv_obj_set_style_text_font(title, &SourceHanSansCN_Medium_24, 0);
     lv_obj_set_style_text_color(title, lv_color_white(), 0);
     lv_obj_align(title, LV_ALIGN_TOP_LEFT, 28, 22);
 
     /* 占位内容 */
     lv_obj_t *tip = lv_label_create(scr);
-    lv_label_set_text(tip, "Coming soon");
-    lv_obj_set_style_text_font(tip, &lv_font_montserrat_24, 0);
+    lv_label_set_text(tip, "敬请期待");
+    lv_obj_set_style_text_font(tip, &SourceHanSansCN_Medium_24, 0);
     lv_obj_set_style_text_color(tip, lv_color_hex(0x9aa0a6), 0);
     lv_obj_center(tip);
 
@@ -370,7 +371,7 @@ static void home_update_header(void)
     if(tm_now != NULL) {
         strftime(buf, sizeof(buf), "%H:%M", tm_now);
         lv_label_set_text(s_pg_time, buf);
-        strftime(buf, sizeof(buf), "%a, %b %d", tm_now);
+        snprintf(buf, sizeof(buf), "%d月%d日", tm_now->tm_mon + 1, tm_now->tm_mday);
         lv_label_set_text(s_pg_date, buf);
     }
 
@@ -392,7 +393,7 @@ static void home_update_header(void)
     if(s_pg_wdesc != NULL) {
         snprintf(buf, sizeof(buf), "%s · %s",
                  info.description ? info.description : "--",
-                 info.city ? info.city : "");
+                 weather_service_city_display(info.city));
         lv_label_set_text(s_pg_wdesc, buf);
     }
 }

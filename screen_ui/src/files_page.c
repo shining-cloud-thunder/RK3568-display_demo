@@ -11,6 +11,7 @@
  */
 
 #include "../include/files_page.h"
+#include "../include/ui_fonts.h"
 
 #include <stdio.h>
 
@@ -45,7 +46,7 @@ void files_page_ui_add_message(lv_obj_t *list, const char *text)
     lv_label_set_text(label, text);
     lv_obj_set_width(label, lv_pct(100));
     lv_obj_set_style_text_align(label, LV_TEXT_ALIGN_CENTER, 0);
-    lv_obj_set_style_text_font(label, &lv_font_montserrat_14, 0);
+    lv_obj_set_style_text_font(label, &SourceHanSansCN_Medium_14, 0);
     lv_obj_set_style_text_color(label, lv_color_hex(0x8d939b), 0);
     lv_obj_set_style_pad_top(label, 24, 0);
 }
@@ -127,7 +128,7 @@ lv_obj_t *files_page_create(const app_def_t *app)
 
     lv_obj_t *title = lv_label_create(bar);
     lv_label_set_text(title, app->name);
-    lv_obj_set_style_text_font(title, &lv_font_montserrat_24, 0);
+    lv_obj_set_style_text_font(title, &SourceHanSansCN_Medium_24, 0);
     lv_obj_set_style_text_color(title, lv_color_white(), 0);
     lv_obj_align(title, LV_ALIGN_LEFT_MID, 76, 0);
 
@@ -151,12 +152,20 @@ lv_obj_t *files_page_create(const app_def_t *app)
     lv_obj_set_style_bg_opa(up_btn, LV_OPA_50, LV_STATE_DISABLED);
     lv_obj_set_style_radius(up_btn, 8, 0);
     lv_obj_set_style_shadow_width(up_btn, 0, 0);
+    lv_obj_set_style_pad_all(up_btn, 0, 0);
+
+    /* 图标和中文分开两个 label：符号用 Montserrat，中文用 CJK 字体 */
+    lv_obj_t *up_icon = lv_label_create(up_btn);
+    lv_label_set_text(up_icon, LV_SYMBOL_UP);
+    lv_obj_set_style_text_font(up_icon, &lv_font_montserrat_14, 0);
+    lv_obj_set_style_text_color(up_icon, lv_color_white(), 0);
+    lv_obj_align(up_icon, LV_ALIGN_LEFT_MID, 10, 0);
 
     lv_obj_t *up_text = lv_label_create(up_btn);
-    lv_label_set_text(up_text, LV_SYMBOL_UP " Up");
-    lv_obj_set_style_text_font(up_text, &lv_font_montserrat_14, 0);
+    lv_label_set_text(up_text, "上一级");
+    lv_obj_set_style_text_font(up_text, &SourceHanSansCN_Medium_14, 0);
     lv_obj_set_style_text_color(up_text, lv_color_white(), 0);
-    lv_obj_center(up_text);
+    lv_obj_align(up_text, LV_ALIGN_LEFT_MID, 30, 0);
 
     lv_obj_t *path_label = lv_label_create(toolbar);
     lv_label_set_long_mode(path_label, LV_LABEL_LONG_DOT);

@@ -12,9 +12,9 @@ extern "C" {
 
 /* 天气数据：网络层填充，UI 层只读 */
 typedef struct {
-    char        city[32];     /* 城市名（暂用英文，避免 CJK 字体依赖） */
+    char        city[32];     /* 城市内部名（英文标识，用于持久化） */
     int         temperature;  /* 摄氏度 */
-    const char *description;  /* 天气描述，如 Clear / Cloudy */
+    const char *description;  /* 天气描述（中文），如 晴 / 多云 */
     int         feels_like;   /* 体感温度，摄氏度 */
     int         humidity;     /* 相对湿度，% */
     int         wind_speed;   /* 风速，km/h */
@@ -97,5 +97,11 @@ void weather_service_request_refresh(void);
 #ifdef __cplusplus
 }
 #endif
+
+/**
+ * 城市内部名（持久化用的英文标识）转显示名（中文）。
+ * 未知城市原样返回，NULL 返回空字符串。
+ */
+const char *weather_service_city_display(const char *name);
 
 #endif /* WEATHER_SERVICE_H */

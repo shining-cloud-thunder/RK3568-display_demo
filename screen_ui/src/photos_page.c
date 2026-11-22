@@ -10,6 +10,7 @@
  */
 
 #include "../include/photos_page.h"
+#include "../include/ui_fonts.h"
 
 #include <string.h>
 
@@ -188,8 +189,8 @@ void photos_page_ui_viewer_create(lv_obj_t *parent, photos_page_viewer_ui_t *vie
     viewer->img = img;
 
     lv_obj_t *err = lv_label_create(root);
-    lv_label_set_text(err, "Cannot display this image");
-    lv_obj_set_style_text_font(err, &lv_font_montserrat_24, 0);
+    lv_label_set_text(err, "无法显示这张图片");
+    lv_obj_set_style_text_font(err, &SourceHanSansCN_Medium_24, 0);
     lv_obj_set_style_text_color(err, lv_color_hex(COLOR_SUB_TEXT), 0);
     lv_obj_align(err, LV_ALIGN_CENTER, 0, 28);
     lv_obj_add_flag(err, LV_OBJ_FLAG_HIDDEN);
@@ -221,14 +222,14 @@ lv_obj_t *photos_page_create(const app_def_t *app)
 
     lv_obj_t *title = lv_label_create(bar);
     lv_label_set_text(title, app->name);
-    lv_obj_set_style_text_font(title, &lv_font_montserrat_24, 0);
+    lv_obj_set_style_text_font(title, &SourceHanSansCN_Medium_24, 0);
     lv_obj_set_style_text_color(title, lv_color_white(), 0);
     lv_obj_align(title, LV_ALIGN_LEFT_MID, 76, 0);
 
     /* 右侧：照片数量 + 翻页 */
     lv_obj_t *count_label = lv_label_create(bar);
     lv_label_set_text(count_label, "");
-    lv_obj_set_style_text_font(count_label, &lv_font_montserrat_14, 0);
+    lv_obj_set_style_text_font(count_label, &SourceHanSansCN_Medium_14, 0);
     lv_obj_set_style_text_color(count_label, lv_color_hex(0xe6e8ea), 0);
     lv_obj_align(count_label, LV_ALIGN_RIGHT_MID, -208, 0);
 
@@ -272,13 +273,13 @@ lv_obj_t *photos_page_create(const app_def_t *app)
     lv_obj_set_style_text_color(empty_icon, lv_color_hex(0x4a515c), 0);
 
     lv_obj_t *empty_title = lv_label_create(empty_box);
-    lv_label_set_text(empty_title, "No photos yet");
-    lv_obj_set_style_text_font(empty_title, &lv_font_montserrat_24, 0);
+    lv_label_set_text(empty_title, "还没有照片");
+    lv_obj_set_style_text_font(empty_title, &SourceHanSansCN_Medium_24, 0);
     lv_obj_set_style_text_color(empty_title, lv_color_white(), 0);
 
     lv_obj_t *empty_hint = lv_label_create(empty_box);
-    lv_label_set_text(empty_hint, "Copy images into user_imgs/");
-    lv_obj_set_style_text_font(empty_hint, &lv_font_montserrat_14, 0);
+    lv_label_set_text(empty_hint, "把图片放到 user_imgs/ 目录");
+    lv_obj_set_style_text_font(empty_hint, &SourceHanSansCN_Medium_14, 0);
     lv_obj_set_style_text_color(empty_hint, lv_color_hex(COLOR_SUB_TEXT), 0);
 
     photos_page_ui_t ui;
