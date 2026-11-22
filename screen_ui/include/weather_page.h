@@ -24,6 +24,36 @@ lv_obj_t *weather_page_create(const app_def_t *app);
  */
 const char *weather_page_badge(void);
 
+/**
+ * 按天气描述选图标，没匹配到返回 NULL（调用方自行隐藏图片）。
+ * 锁屏天气卡片和天气详情页共用。
+ */
+const lv_img_dsc_t *weather_page_icon_for(const char *description);
+
+/* -------------------- 以下接口供 UI 与事件模块内部配合 -------------------- */
+
+typedef struct {
+    lv_obj_t *screen;
+    lv_obj_t *city_list;
+    lv_obj_t *back_btn;
+    lv_obj_t *follow_switch;
+    lv_obj_t *icon;
+    lv_obj_t *city;
+    lv_obj_t *desc;
+    lv_obj_t *temp;
+    lv_obj_t *feels;
+    lv_obj_t *humidity;
+    lv_obj_t *wind;
+    lv_obj_t *precip;
+    uint32_t accent;
+} weather_page_ui_t;
+
+/** 绑定控件、构建城市列表、注册事件并启动刷新定时器。 */
+void weather_page_event_init(const weather_page_ui_t *ui);
+
+/** 在城市列表里加一行城市名，返回行对象供事件模块挂点击回调。 */
+lv_obj_t *weather_page_ui_add_city_row(lv_obj_t *list, const char *name);
+
 #ifdef __cplusplus
 }
 #endif

@@ -36,6 +36,32 @@ struct app_def_t {
  */
 void home_screen_show(void);
 
+/* 每页 App 数量（布局与翻页逻辑共用） */
+#define HOME_APPS_PER_PAGE 8
+
+/* -------------------- 以下接口供 UI 与事件模块内部配合 -------------------- */
+
+/** 主页总页数（由应用表长度推导）。 */
+int home_screen_page_count(void);
+
+/** 清空并重建某一页的应用卡片（布局函数，由事件模块翻页时调用）。 */
+void home_screen_build_tiles(lv_obj_t *grid, int page);
+
+/**
+ * 绑定主页控件、注册事件、启动时间/天气刷新与待机翻页逻辑。
+ * 必须在所有控件创建完成之后调用。
+ */
+void home_screen_event_init(lv_obj_t *screen, lv_obj_t *grid,
+                            lv_obj_t *time_label, lv_obj_t *date_label,
+                            lv_obj_t *weather_temp, lv_obj_t *weather_desc,
+                            lv_obj_t **dots, int dot_count);
+
+/** 主页销毁时调用：停掉定时器并清空控件指针。 */
+void home_screen_event_deinit(void);
+
+/** 右上角锁屏按钮的回调（由 UI 注册到按钮上）。 */
+void home_screen_lock_btn_cb(lv_event_t *e);
+
 /**
  * 点击应用图标的回调（由 home_screen.c 注册到图标按钮上）。
  * 内部执行"同色扩展 + 内容淡入"的打开转场。

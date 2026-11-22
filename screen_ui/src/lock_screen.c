@@ -8,8 +8,9 @@
  */
 
 #include "../include/lock_screen.h"
-#include "../include/weather_box.h"
-#include "../include/weather_service.h"
+
+/* 天气图标资源：由 screen_ui/imgs/sunny.c 导出 */
+LV_IMG_DECLARE(sunny);
 
 /* 背景图资源：screen_ui/imgs/mountain.c，1024x600 的 SJPG 压缩图 */
 LV_IMG_DECLARE(mountain);
@@ -106,15 +107,45 @@ void lock_screen_show(void (*on_unlock)(void))
     lv_obj_set_style_text_font(time_label, &lv_font_montserrat_48, 0);
     lv_obj_align(time_label, LV_ALIGN_TOP_MID, 0, 80);
 
-    /* 天气卡片：放在左上角，距屏幕左边、上边各 40px */
-    lv_obj_t *weather_box = weather_box_create(scr);
+    /* 天气卡片：左上角，图标 + 温度 + 城市/描述；数据由事件模块填充 */
+    lv_obj_t *weather_box = lv_obj_create(scr);
+    lv_obj_remove_style_all(weather_box);
+    lv_obj_set_size(weather_box, 300, 100);
     lv_obj_align(weather_box, LV_ALIGN_TOP_LEFT, 40, 40);
+    lv_obj_set_style_bg_color(weather_box, lv_color_hex(0x555555), 0);
+    lv_obj_set_style_bg_opa(weather_box, LV_OPA_40, 0);
+    lv_obj_set_style_radius(weather_box, 20, 0);
+    lv_obj_set_style_pad_all(weather_box, 14, 0);
+    lv_obj_set_style_pad_column(weather_box, 16, 0);
+    lv_obj_clear_flag(weather_box, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_set_flex_flow(weather_box, LV_FLEX_FLOW_ROW);
+    lv_obj_set_flex_align(weather_box, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
 
-    /* 重新进锁屏时卡片是新建的，先用服务里的最近快照回填，避免显示占位符 */
-    weather_info_t weather;
-    if(weather_service_lock_get(&weather)) {
-        weather_box_update(&weather);
-    }
+    lv_obj_t *weather_icon = lv_img_create(weather_box);
+    lv_img_set_src(weather_icon, &sunny);
+    lv_obj_add_flag(weather_icon, LV_OBJ_FLAG_HIDDEN);
+
+    lv_obj_t *weather_temp = lv_label_create(weather_box);
+    lv_label_set_text(weather_temp, "--°C");
+    lv_obj_set_style_text_font(weather_temp, &lv_font_montserrat_48, 0);
+    lv_obj_set_style_text_color(weather_temp, lv_color_white(), 0);
+
+    lv_obj_t *weather_col = lv_obj_create(weather_box);
+    lv_obj_remove_style_all(weather_col);
+    lv_obj_set_size(weather_col, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
+    lv_obj_set_flex_flow(weather_col, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_style_pad_row(weather_col, 2, 0);
+    lv_obj_clear_flag(weather_col, LV_OBJ_FLAG_SCROLLABLE);
+
+    lv_obj_t *weather_city = lv_label_create(weather_col);
+    lv_label_set_text(weather_city, "Conghua");
+    lv_obj_set_style_text_font(weather_city, &lv_font_montserrat_14, 0);
+    lv_obj_set_style_text_color(weather_city, lv_color_white(), 0);
+
+    lv_obj_t *weather_desc = lv_label_create(weather_col);
+    lv_label_set_text(weather_desc, "");
+    lv_obj_set_style_text_font(weather_desc, &lv_font_montserrat_14, 0);
+    lv_obj_set_style_text_color(weather_desc, lv_color_hex(0xd0d4d8), 0);
 
     /* 解锁滑块：半透明毛玻璃槽 + 纯白旋钮 */
     lv_obj_t *slider = lv_slider_create(scr);
@@ -171,7 +202,9 @@ void lock_screen_show(void (*on_unlock)(void))
     lv_obj_align(hint_label, LV_ALIGN_CENTER, 20, 0);
 
     /* 控件都创建好了，绑定、事件注册和定时器都交给事件模块 */
-    lock_screen_event_init(slider, hint_label, time_label, date_label, on_unlock);
+    lock_screen_event_init(slider, hint_label, time_label, date_label,
+                           weather_icon, weather_temp, weather_city, weather_desc,
+                           on_unlock);
 
     lv_obj_add_event_cb(scr, lock_screen_deleted_cb, LV_EVENT_DELETE, NULL);
 

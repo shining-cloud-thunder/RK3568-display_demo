@@ -3,7 +3,6 @@
 #include "lv_drivers/indev/evdev.h"
 #include "screen_ui/include/lock_screen.h"
 #include "screen_ui/include/home_screen.h"
-#include "screen_ui/include/weather_box.h"
 #include "screen_ui/include/weather_service.h"
 #include <unistd.h>
 #include <stdlib.h>
@@ -21,7 +20,7 @@ static void weather_refresh_cb(lv_timer_t *t)
 
     weather_info_t info;
     if(weather_service_poll(&info)) {
-        weather_box_update(&info);
+        lock_screen_weather_update(&info);
     }
 }
 
@@ -75,7 +74,7 @@ int main(void)
     weather_service_load_location();
     weather_info_t weather;
     if(weather_service_fetch(&weather)) {
-        weather_box_update(&weather);
+        lock_screen_weather_update(&weather);
     }
 
     /* 之后每 60 秒后台刷新一次，网络请求不阻塞界面 */

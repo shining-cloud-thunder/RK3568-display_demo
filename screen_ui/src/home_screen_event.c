@@ -4,6 +4,11 @@
  */
 
 #include "../include/home_screen.h"
+#include "../include/lock_screen.h"
+#include "../include/weather_service.h"
+
+#include <stdio.h>
+#include <time.h>
 
 /* ------------------------------ App 打开转场 ------------------------------ */
 
@@ -257,4 +262,207 @@ void home_screen_close_app(lv_obj_t *app_page)
     lv_anim_set_exec_cb(&anim, trans_collapse_exec_cb);
     lv_anim_set_ready_cb(&anim, trans_collapse_ready_cb);
     lv_anim_start(&anim);
+}
+
+/* ------------------------------ 主页状态与翻页 ------------------------------ */
+
+static lv_obj_t *s_pg_grid = NULL;
+static lv_obj_t *s_pg_time = NULL;
+static lv_obj_t *s_pg_date = NULL;
+static lv_obj_t *s_pg_wtemp = NULL;
+static lv_obj_t *s_pg_wdesc = NULL;
+static lv_obj_t **s_pg_dots = NULL;
+static int s_pg_dot_count = 0;
+static int s_pg_index = 0;
+static lv_timer_t *s_pg_timer = NULL;
+static unsigned s_pg_weather_ver = 0xFFFFFFFFu;
+
+/* 切换页码：重建网格 + 更新页码点颜色 */
+static void home_show_page(int page)
+{
+    if(s_pg_grid == NULL) {
+        return;
+    }
+
+    int pages = home_screen_page_count();
+    if(pages < 1) {
+        pages = 1;
+    }
+    if(page < 0) {
+        page = 0;
+    }
+    if(page >= pages) {
+        page = pages - 1;
+    }
+    s_pg_index = page;
+
+    home_screen_build_tiles(s_pg_grid, page);
+
+    for(int i = 0; i < s_pg_dot_count; i++) {
+        if(s_pg_dots[i] == NULL) {
+            continue;
+        }
+        lv_obj_set_style_bg_opa(s_pg_dots[i], i == page ? LV_OPA_COVER : LV_OPA_30, 0);
+    }
+}
+
+/* 左右滑动翻页：延后到事件处理结束再切页，避免在事件回调里删除当前目标 */
+static void home_async_page(void *p)
+{
+    home_show_page((int)(intptr_t)p);
+}
+
+static void home_gesture_cb(lv_event_t *e)
+{
+    (void)e;
+
+    int pages = home_screen_page_count();
+    if(pages <= 1) {
+        return;
+    }
+
+    lv_indev_t *indev = lv_indev_get_act();
+    if(indev == NULL) {
+        return;
+    }
+
+    lv_dir_t dir = lv_indev_get_gesture_dir(indev);
+    int target = s_pg_index;
+    if(dir == LV_DIR_LEFT) {
+        target = s_pg_index + 1;
+    }
+    else if(dir == LV_DIR_RIGHT) {
+        target = s_pg_index - 1;
+    }
+    else {
+        return;
+    }
+
+    if(target < 0) {
+        target = 0;
+    }
+    if(target >= pages) {
+        target = pages - 1;
+    }
+
+    if(target != s_pg_index) {
+        lv_async_call(home_async_page, (void *)(intptr_t)target);
+    }
+}
+
+static void home_dot_clicked_cb(lv_event_t *e)
+{
+    int page = (int)(intptr_t)lv_event_get_user_data(e);
+    home_show_page(page);
+}
+
+/* 时间/日期 + 天气胶囊刷新；天气按版本号避免每秒重刷 */
+static void home_update_header(void)
+{
+    if(s_pg_time == NULL || s_pg_date == NULL) {
+        return;
+    }
+
+    time_t now = time(NULL);
+    struct tm *tm_now = localtime(&now);
+
+    char buf[64];
+    if(tm_now != NULL) {
+        strftime(buf, sizeof(buf), "%H:%M", tm_now);
+        lv_label_set_text(s_pg_time, buf);
+        strftime(buf, sizeof(buf), "%a, %b %d", tm_now);
+        lv_label_set_text(s_pg_date, buf);
+    }
+
+    unsigned version = weather_service_page_version();
+    if(version == s_pg_weather_ver) {
+        return;
+    }
+
+    weather_info_t info;
+    if(!weather_service_page_get(&info)) {
+        return;
+    }
+    s_pg_weather_ver = version;
+
+    if(s_pg_wtemp != NULL) {
+        snprintf(buf, sizeof(buf), "%d°C", info.temperature);
+        lv_label_set_text(s_pg_wtemp, buf);
+    }
+    if(s_pg_wdesc != NULL) {
+        snprintf(buf, sizeof(buf), "%s · %s",
+                 info.description ? info.description : "--",
+                 info.city ? info.city : "");
+        lv_label_set_text(s_pg_wdesc, buf);
+    }
+}
+
+static void home_tick_cb(lv_timer_t *t)
+{
+    (void)t;
+    home_update_header();
+}
+
+void home_screen_lock_btn_cb(lv_event_t *e)
+{
+    (void)e;
+    lock_screen_show(home_screen_show);
+}
+
+void home_screen_event_init(lv_obj_t *screen, lv_obj_t *grid,
+                            lv_obj_t *time_label, lv_obj_t *date_label,
+                            lv_obj_t *weather_temp, lv_obj_t *weather_desc,
+                            lv_obj_t **dots, int dot_count)
+{
+    s_pg_grid = grid;
+    s_pg_time = time_label;
+    s_pg_date = date_label;
+    s_pg_wtemp = weather_temp;
+    s_pg_wdesc = weather_desc;
+    s_pg_dots = dots;
+    s_pg_dot_count = dot_count;
+    s_pg_index = 0;
+    s_pg_weather_ver = 0xFFFFFFFFu;
+
+    /* 卡片和网格都开了 EVENT_BUBBLE，滑动手势最终冒泡到屏幕 */
+    lv_obj_add_event_cb(screen, home_gesture_cb, LV_EVENT_GESTURE, NULL);
+
+    /* 页码点：事件挂在 20x20 的命中区（圆点的父对象）上 */
+    for(int i = 0; i < dot_count; i++) {
+        if(dots[i] == NULL) {
+            continue;
+        }
+        lv_obj_t *hit = lv_obj_get_parent(dots[i]);
+        if(hit != NULL) {
+            lv_obj_add_event_cb(hit, home_dot_clicked_cb, LV_EVENT_CLICKED,
+                                (void *)(intptr_t)i);
+        }
+    }
+
+    home_show_page(0);
+    home_update_header();
+
+    if(s_pg_timer != NULL) {
+        lv_timer_del(s_pg_timer);
+        s_pg_timer = NULL;
+    }
+    s_pg_timer = lv_timer_create(home_tick_cb, 1000, NULL);
+}
+
+void home_screen_event_deinit(void)
+{
+    if(s_pg_timer != NULL) {
+        lv_timer_del(s_pg_timer);
+        s_pg_timer = NULL;
+    }
+
+    s_pg_grid = NULL;
+    s_pg_time = NULL;
+    s_pg_date = NULL;
+    s_pg_wtemp = NULL;
+    s_pg_wdesc = NULL;
+    s_pg_dots = NULL;
+    s_pg_dot_count = 0;
+    s_pg_index = 0;
+    s_pg_weather_ver = 0xFFFFFFFFu;
 }

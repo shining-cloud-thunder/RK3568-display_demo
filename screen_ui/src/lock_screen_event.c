@@ -4,6 +4,9 @@
  */
 
 #include "../include/lock_screen.h"
+#include "../include/weather_page.h"
+
+#include <stdio.h>
 #include <time.h>
 
 /* 解锁完成后不再重复触发 */
@@ -14,6 +17,10 @@ static lv_obj_t *s_slider = NULL;
 static lv_obj_t *s_hint_label = NULL;
 static lv_obj_t *s_time_label = NULL;
 static lv_obj_t *s_date_label = NULL;
+static lv_obj_t *s_weather_icon = NULL;
+static lv_obj_t *s_weather_temp = NULL;
+static lv_obj_t *s_weather_city = NULL;
+static lv_obj_t *s_weather_desc = NULL;
 
 static void (*s_on_unlock)(void) = NULL;
 
@@ -235,21 +242,55 @@ void lock_screen_slider_value_cb(lv_event_t *e)
     lv_obj_set_style_text_opa(s_hint_label, opa, 0);
 }
 
+void lock_screen_weather_update(const weather_info_t *info)
+{
+    if(info == NULL || s_weather_icon == NULL || s_weather_temp == NULL ||
+       s_weather_city == NULL || s_weather_desc == NULL) {
+        return;
+    }
+
+    char buf[16];
+    snprintf(buf, sizeof(buf), "%d°C", info->temperature);
+    lv_label_set_text(s_weather_temp, buf);
+    lv_label_set_text(s_weather_city, info->city);
+    lv_label_set_text(s_weather_desc, info->description ? info->description : "");
+
+    const lv_img_dsc_t *icon = weather_page_icon_for(info->description);
+    if(icon == NULL) {
+        lv_obj_add_flag(s_weather_icon, LV_OBJ_FLAG_HIDDEN);
+    } else {
+        lv_img_set_src(s_weather_icon, icon);
+        lv_obj_clear_flag(s_weather_icon, LV_OBJ_FLAG_HIDDEN);
+    }
+}
+
 /*
  * 绑定界面控件、重置状态，并完成事件注册。
  * 必须在所有控件创建完成之后调用，否则回调里拿到的指针是空的。
  */
 void lock_screen_event_init(lv_obj_t *slider, lv_obj_t *hint_label,
                             lv_obj_t *time_label, lv_obj_t *date_label,
+                            lv_obj_t *weather_icon, lv_obj_t *weather_temp,
+                            lv_obj_t *weather_city, lv_obj_t *weather_desc,
                             void (*on_unlock)(void))
 {
     s_slider = slider;
     s_hint_label = hint_label;
     s_time_label = time_label;
     s_date_label = date_label;
+    s_weather_icon = weather_icon;
+    s_weather_temp = weather_temp;
+    s_weather_city = weather_city;
+    s_weather_desc = weather_desc;
     s_on_unlock = on_unlock;
     s_unlocked = false;
     s_hint_anim_active = false;
+
+    /* 重新进锁屏时卡片是新建的，先用服务里的最近快照回填，避免显示占位符 */
+    weather_info_t weather;
+    if(weather_service_lock_get(&weather)) {
+        lock_screen_weather_update(&weather);
+    }
 
     /* 事件注册也放在这里，界面文件只负责创建控件 */
     lv_obj_add_event_cb(s_slider, lock_screen_slider_released_cb, LV_EVENT_RELEASED, NULL);
@@ -289,5 +330,9 @@ void lock_screen_event_deinit(void)
     s_hint_label = NULL;
     s_time_label = NULL;
     s_date_label = NULL;
+    s_weather_icon = NULL;
+    s_weather_temp = NULL;
+    s_weather_city = NULL;
+    s_weather_desc = NULL;
     s_unlocked = true;   /* 锁屏已销毁，屏蔽残留的回调 */
 }

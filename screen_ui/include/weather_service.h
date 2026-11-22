@@ -6,11 +6,21 @@
 #ifndef WEATHER_SERVICE_H
 #define WEATHER_SERVICE_H
 
-#include "weather_box.h"
-
 #ifdef __cplusplus
 extern "C" {
 #endif
+
+/* 天气数据：网络层填充，UI 层只读 */
+typedef struct {
+    char        city[32];     /* 城市名（暂用英文，避免 CJK 字体依赖） */
+    int         temperature;  /* 摄氏度 */
+    const char *description;  /* 天气描述，如 Clear / Cloudy */
+    int         feels_like;   /* 体感温度，摄氏度 */
+    int         humidity;     /* 相对湿度，% */
+    int         wind_speed;   /* 风速，km/h */
+    double      precipitation;/* 当前降水量，mm */
+    int         is_day;       /* 1 白天，0 夜晚 */
+} weather_info_t;
 
 /* 天气位置（城市名 + 经纬度） */
 typedef struct {

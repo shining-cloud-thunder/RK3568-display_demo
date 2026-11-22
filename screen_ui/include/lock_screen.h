@@ -7,6 +7,7 @@
 #define LOCK_SCREEN_H
 
 #include "lvgl/lvgl.h"
+#include "weather_service.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -24,7 +25,14 @@ void lock_screen_show(void (*on_unlock)(void));
  */
 void lock_screen_event_init(lv_obj_t *slider, lv_obj_t *hint_label,
                             lv_obj_t *time_label, lv_obj_t *date_label,
+                            lv_obj_t *weather_icon, lv_obj_t *weather_temp,
+                            lv_obj_t *weather_city, lv_obj_t *weather_desc,
                             void (*on_unlock)(void));
+
+/**
+ * 更新锁屏天气卡片（由天气服务或 main 的后台刷新回调调用）。
+ */
+void lock_screen_weather_update(const weather_info_t *info);
 
 /**
  * 锁屏销毁时调用：停掉时间刷新定时器并清空控件指针，
