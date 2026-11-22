@@ -1,9 +1,10 @@
 /**
  * @file weather_page_event.c
- * @brief 天气页事件：城市选择、数据刷新、锁屏跟随开关
+ * @brief 天气页事件：省/市两级列表、A-Z 索引、城市选择与数据刷新
  */
 
 #include "../include/weather_page.h"
+#include "../include/weather_cities.h"
 #include "../include/weather_service.h"
 
 #include <stdint.h>
@@ -38,32 +39,37 @@ const lv_img_dsc_t *weather_page_icon_for(const char *desc)
     return NULL;
 }
 
-/* 固定城市列表：名字 + 经纬度 */
-typedef struct {
-    const char *name;
-    double latitude;
-    double longitude;
-} city_def_t;
-
-static const city_def_t k_cities[] = {
-    {"Conghua",  23.548, 113.586},
-    {"Guangzhou", 23.129, 113.264},
-    {"Shenzhen",  22.543, 114.058},
-    {"Foshan",    23.027, 113.131},
-    {"Dongguan",  23.021, 113.752},
-    {"Chengdu",   30.573, 104.067},
-    {"Shanghai",  31.230, 121.474},
-    {"Beijing",   39.904, 116.407},
-};
-
-#define CITY_COUNT ((int)(sizeof(k_cities) / sizeof(k_cities[0])))
+/* 行高、行距、滚动步长必须和 weather_page.c 的列表样式一致 */
+#define ROW_H 48
+#define ROW_GAP 6
+#define STRIDE (ROW_H + ROW_GAP)
+#define MAX_ROWS 64
 
 static weather_page_ui_t s_ui;
-static lv_obj_t *s_rows[CITY_COUNT];
-static int s_selected = -1;
 static lv_color_t s_accent;
 static lv_timer_t *s_timer = NULL;
 static unsigned s_seen_version = 0;
+
+static int s_level = 0;                       /* 0 省份，1 城市 */
+static const weather_province_t *s_province = NULL;
+static const weather_city_t *s_selected_city = NULL;
+
+static lv_obj_t *s_rows[MAX_ROWS];
+static char s_row_initial[MAX_ROWS];
+static int s_row_count = 0;
+
+static int s_first_row[26];
+static lv_obj_t *s_letters[26];
+static char s_current_letter = 0;
+static bool s_building = false;
+
+static int letter_index(char c)
+{
+    if(c < 'A' || c > 'Z') {
+        return -1;
+    }
+    return c - 'A';
+}
 
 static void update_ui(const weather_info_t *info)
 {
@@ -92,7 +98,6 @@ static void update_ui(const weather_info_t *info)
     lv_label_set_text(s_ui.precip, buf);
 }
 
-/* 每秒检查一次版本号；后台线程拉到新数据后才真正刷新控件 */
 static void tick_cb(lv_timer_t *t)
 {
     (void)t;
@@ -109,38 +114,254 @@ static void tick_cb(lv_timer_t *t)
     }
 }
 
-/* 城市列表选中高亮 */
-static void update_highlight(int selected)
+/* ------------------------------ 字母索引 ------------------------------ */
+
+static void update_index_highlight(char letter)
 {
-    for(int i = 0; i < CITY_COUNT; i++) {
-        if(s_rows[i] == NULL) {
+    for(int i = 0; i < 26; i++) {
+        if(s_letters[i] == NULL) {
             continue;
         }
 
-        if(i == selected) {
-            lv_obj_set_style_bg_color(s_rows[i], s_accent, 0);
-            lv_obj_set_style_bg_opa(s_rows[i], LV_OPA_30, 0);
+        if('A' + i == letter) {
+            lv_obj_set_style_text_color(s_letters[i], lv_color_white(), 0);
+            lv_obj_set_style_bg_color(s_letters[i], s_accent, 0);
+            lv_obj_set_style_bg_opa(s_letters[i], LV_OPA_40, 0);
         } else {
-            lv_obj_set_style_bg_opa(s_rows[i], LV_OPA_TRANSP, 0);
+            lv_obj_set_style_text_color(s_letters[i], lv_color_hex(0x8d939b), 0);
+            lv_obj_set_style_bg_opa(s_letters[i], LV_OPA_TRANSP, 0);
+        }
+    }
+
+    s_current_letter = letter;
+}
+
+/* 视口顶部覆盖的那一行决定当前字母 */
+static void sync_letter_from_scroll(void)
+{
+    if(s_building || s_row_count <= 0 || s_ui.city_list == NULL) {
+        return;
+    }
+
+    int y = lv_obj_get_scroll_y(s_ui.city_list);
+    int row = y / STRIDE;
+    if(row < 0) {
+        row = 0;
+    }
+    if(row >= s_row_count) {
+        row = s_row_count - 1;
+    }
+
+    char letter = s_row_initial[row];
+    if(letter != s_current_letter) {
+        update_index_highlight(letter);
+    }
+}
+
+static void list_scroll_cb(lv_event_t *e)
+{
+    (void)e;
+    sync_letter_from_scroll();
+}
+
+static void letter_clicked_cb(lv_event_t *e)
+{
+    char letter = (char)(intptr_t)lv_event_get_user_data(e);
+    int idx = letter_index(letter);
+    if(idx < 0 || s_first_row[idx] < 0) {
+        return;
+    }
+
+    lv_obj_scroll_to_y(s_ui.city_list, s_first_row[idx] * STRIDE, LV_ANIM_ON);
+    update_index_highlight(letter);
+}
+
+static void rebuild_index(void)
+{
+    lv_obj_clean(s_ui.index_box);
+
+    for(int i = 0; i < 26; i++) {
+        s_first_row[i] = -1;
+        s_letters[i] = NULL;
+    }
+
+    for(int i = 0; i < s_row_count; i++) {
+        char letter = s_row_initial[i];
+        int idx = letter_index(letter);
+        if(idx < 0 || s_first_row[idx] >= 0) {
+            continue;
+        }
+
+        s_first_row[idx] = i;
+        s_letters[idx] = weather_page_ui_add_index_letter(s_ui.index_box, letter);
+        if(s_letters[idx] != NULL) {
+            lv_obj_add_event_cb(s_letters[idx], letter_clicked_cb, LV_EVENT_CLICKED,
+                                (void *)(intptr_t)letter);
+        }
+    }
+
+    if(s_row_count > 0) {
+        update_index_highlight(s_row_initial[0]);
+    }
+}
+
+/* ------------------------------ 列表 ------------------------------ */
+
+static void update_row_highlight(void)
+{
+    const char *selected_province = NULL;
+    if(s_selected_city != NULL) {
+        selected_province = s_selected_city->province_id;
+    }
+
+    for(int i = 0; i < s_row_count; i++) {
+        bool selected = false;
+
+        if(s_level == 0) {
+            const weather_province_t *prov = (const weather_province_t *)lv_obj_get_user_data(s_rows[i]);
+            selected = (prov != NULL && selected_province != NULL &&
+                        strcmp(prov->id, selected_province) == 0);
+        } else {
+            const weather_city_t *city = (const weather_city_t *)lv_obj_get_user_data(s_rows[i]);
+            selected = (city != NULL && s_selected_city != NULL &&
+                        strcmp(city->id, s_selected_city->id) == 0);
+        }
+
+        lv_obj_set_style_bg_color(s_rows[i], s_accent, 0);
+        lv_obj_set_style_bg_opa(s_rows[i], selected ? LV_OPA_30 : LV_OPA_TRANSP, 0);
+    }
+}
+
+static void scroll_to_selected(void)
+{
+    if(s_selected_city == NULL) {
+        return;
+    }
+
+    for(int i = 0; i < s_row_count; i++) {
+        bool match = false;
+
+        if(s_level == 0) {
+            const weather_province_t *prov = (const weather_province_t *)lv_obj_get_user_data(s_rows[i]);
+            match = (prov != NULL && strcmp(prov->id, s_selected_city->province_id) == 0);
+        } else {
+            const weather_city_t *city = (const weather_city_t *)lv_obj_get_user_data(s_rows[i]);
+            match = (city != NULL && strcmp(city->id, s_selected_city->id) == 0);
+        }
+
+        if(match) {
+            lv_obj_scroll_to_y(s_ui.city_list, i * STRIDE, LV_ANIM_OFF);
+            break;
         }
     }
 }
 
-static void city_row_cb(lv_event_t *e)
+static void build_list(void)
 {
-    int index = (int)(intptr_t)lv_event_get_user_data(e);
-    if(index < 0 || index >= CITY_COUNT || index == s_selected) {
+    s_building = true;
+    s_row_count = 0;
+    lv_obj_clean(s_ui.city_list);
+
+    if(s_level == 0) {
+        lv_label_set_text(s_ui.crumb_label, "选择省份");
+
+        for(int i = 0; i < weather_province_count && s_row_count < MAX_ROWS; i++) {
+            const weather_province_t *prov = &weather_provinces[i];
+            lv_obj_t *row = weather_page_ui_add_city_row(s_ui.city_list, prov->name);
+            if(row == NULL) {
+                continue;
+            }
+
+            lv_obj_set_user_data(row, (void *)prov);
+
+            s_rows[s_row_count] = row;
+            s_row_initial[s_row_count] = prov->initial;
+            s_row_count++;
+        }
+    } else if(s_province != NULL) {
+        char crumb[48];
+        snprintf(crumb, sizeof(crumb), "返回 %s", s_province->name);
+        lv_label_set_text(s_ui.crumb_label, crumb);
+
+        int end = s_province->city_start + s_province->city_count;
+        for(int i = s_province->city_start; i < end && s_row_count < MAX_ROWS; i++) {
+            const weather_city_t *city = &weather_cities[i];
+            lv_obj_t *row = weather_page_ui_add_city_row(s_ui.city_list, city->name);
+            if(row == NULL) {
+                continue;
+            }
+
+            lv_obj_set_user_data(row, (void *)city);
+
+            s_rows[s_row_count] = row;
+            s_row_initial[s_row_count] = city->initial;
+            s_row_count++;
+        }
+    }
+
+    rebuild_index();
+    update_row_highlight();
+    scroll_to_selected();
+    s_building = false;
+
+    sync_letter_from_scroll();
+}
+
+/* 占位：真正的点击回调在下面定义，这里用前向声明避免顺序问题 */
+static void province_clicked_cb(lv_event_t *e);
+static void city_clicked_cb(lv_event_t *e);
+
+static void attach_row_events(void)
+{
+    for(int i = 0; i < s_row_count; i++) {
+        lv_obj_add_event_cb(s_rows[i],
+                            (s_level == 0) ? province_clicked_cb : city_clicked_cb,
+                            LV_EVENT_CLICKED, NULL);
+    }
+}
+
+static void province_clicked_cb(lv_event_t *e)
+{
+    const weather_province_t *prov =
+        (const weather_province_t *)lv_obj_get_user_data(lv_event_get_target(e));
+    if(prov == NULL) {
         return;
     }
 
-    s_selected = index;
-    update_highlight(index);
+    s_province = prov;
+    s_level = 1;
+    build_list();
+    attach_row_events();
+}
 
-    lv_label_set_text(s_ui.city, weather_service_city_display(k_cities[index].name));
+static void city_clicked_cb(lv_event_t *e)
+{
+    const weather_city_t *city =
+        (const weather_city_t *)lv_obj_get_user_data(lv_event_get_target(e));
+    if(city == NULL) {
+        return;
+    }
+
+    s_selected_city = city;
+    update_row_highlight();
+
+    lv_label_set_text(s_ui.city, city->name);
     lv_label_set_text(s_ui.desc, "加载中…");
-    weather_service_select_city(k_cities[index].name,
-                                k_cities[index].latitude,
-                                k_cities[index].longitude);
+    weather_service_select_city(city->id, city->latitude, city->longitude);
+}
+
+/* ------------------------------ 面包屑 / 开关 / 销毁 ------------------------------ */
+
+static void crumb_clicked_cb(lv_event_t *e)
+{
+    (void)e;
+
+    if(s_level == 1) {
+        s_level = 0;
+        s_province = NULL;
+        build_list();
+        attach_row_events();
+    }
 }
 
 static void lock_follow_cb(lv_event_t *e)
@@ -164,50 +385,55 @@ static void page_deleted_cb(lv_event_t *e)
         s_timer = NULL;
     }
 
-    for(int i = 0; i < CITY_COUNT; i++) {
+    for(int i = 0; i < MAX_ROWS; i++) {
         s_rows[i] = NULL;
     }
-    s_selected = -1;
+    for(int i = 0; i < 26; i++) {
+        s_letters[i] = NULL;
+    }
+    s_row_count = 0;
     s_seen_version = 0;
+    s_building = false;
 }
 
 void weather_page_event_init(const weather_page_ui_t *ui)
 {
     s_ui = *ui;
     s_accent = lv_color_hex(ui->accent);
-    s_selected = -1;
+    s_level = 0;
+    s_province = NULL;
+    s_selected_city = NULL;
     s_seen_version = 0;
+    s_building = false;
 
-    /* 城市列表（左右布局固定，由事件模块填充） */
-    for(int i = 0; i < CITY_COUNT; i++) {
-        s_rows[i] = weather_page_ui_add_city_row(s_ui.city_list,
-                                                 weather_service_city_display(k_cities[i].name));
-        if(s_rows[i] != NULL) {
-            lv_obj_add_event_cb(s_rows[i], city_row_cb, LV_EVENT_CLICKED, (void *)(intptr_t)i);
-        }
+    /* 读取上次选择；兼容旧版英文名 */
+    weather_location_t location;
+    weather_service_page_get_location(&location);
+
+    const weather_city_t *city = weather_city_by_id(location.name);
+    if(city == NULL) {
+        city = weather_city_find_legacy(location.name);
+    }
+    if(city == NULL) {
+        city = weather_city_by_id("440117");   /* 默认从化 */
+    }
+    s_selected_city = city;
+    if(city != NULL) {
+        s_province = weather_province_by_id(city->province_id);
     }
 
-    /* 锁屏跟随开关 */
     if(weather_service_get_lock_follow()) {
         lv_obj_add_state(s_ui.follow_switch, LV_STATE_CHECKED);
     }
     lv_obj_add_event_cb(s_ui.follow_switch, lock_follow_cb, LV_EVENT_VALUE_CHANGED, NULL);
-
+    lv_obj_add_event_cb(s_ui.crumb_btn, crumb_clicked_cb, LV_EVENT_CLICKED, NULL);
+    lv_obj_add_event_cb(s_ui.city_list, list_scroll_cb, LV_EVENT_SCROLL, NULL);
     lv_obj_add_event_cb(s_ui.back_btn, back_btn_cb, LV_EVENT_CLICKED, s_ui.screen);
     lv_obj_add_event_cb(s_ui.screen, page_deleted_cb, LV_EVENT_DELETE, NULL);
 
-    /* 选中项：优先匹配上次保存的天气页位置 */
-    weather_location_t location;
-    weather_service_page_get_location(&location);
-    for(int i = 0; i < CITY_COUNT; i++) {
-        if(strcmp(k_cities[i].name, location.name) == 0) {
-            s_selected = i;
-            break;
-        }
-    }
-    update_highlight(s_selected);
+    build_list();
+    attach_row_events();
 
-    /* 先用缓存快照填充，没有就主动拉一次 */
     weather_info_t info;
     if(weather_service_page_get(&info)) {
         s_seen_version = weather_service_page_version();

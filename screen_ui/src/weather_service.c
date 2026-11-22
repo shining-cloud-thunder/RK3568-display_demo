@@ -10,6 +10,7 @@
  */
 
 #include "../include/weather_service.h"
+#include "../include/weather_cities.h"
 
 #include <pthread.h>
 #include <stdint.h>
@@ -37,7 +38,7 @@
 /* 位置与开关持久化文件；写入失败不影响运行，只是重启后回到默认 */
 #define LOCATION_FILE "/root/.weather_location"
 
-static const weather_location_t k_default_location = {"Conghua", 23.548, 113.586};
+static const weather_location_t k_default_location = {"440117", 23.548, 113.586};
 
 /* WMO 天气代码 -> 中文描述（锁屏、主页胶囊、天气页共用） */
 static const char *wmo_to_desc(int code)
@@ -88,34 +89,19 @@ static const char *wmo_to_desc(int code)
     return "未知";
 }
 
-/* 城市内部名（也用于持久化）-> 显示名 */
+/* 城市 id -> 显示名；兼容旧版保存的英文名 */
 const char *weather_service_city_display(const char *name)
 {
-    static const struct {
-        const char *internal;
-        const char *display;
-    } k_names[] = {
-        {"Conghua",  "从化"},
-        {"Guangzhou", "广州"},
-        {"Shenzhen",  "深圳"},
-        {"Foshan",    "佛山"},
-        {"Dongguan",  "东莞"},
-        {"Chengdu",   "成都"},
-        {"Shanghai",  "上海"},
-        {"Beijing",   "北京"},
-    };
-
     if(name == NULL) {
         return "";
     }
 
-    for(size_t i = 0; i < sizeof(k_names) / sizeof(k_names[0]); i++) {
-        if(strcmp(name, k_names[i].internal) == 0) {
-            return k_names[i].display;
-        }
+    const weather_city_t *city = weather_city_by_id(name);
+    if(city == NULL) {
+        city = weather_city_find_legacy(name);
     }
 
-    return name;
+    return city != NULL ? city->name : name;
 }
 
 /* 执行命令并读回 stdout，命令不存在或没有输出都算失败 */
@@ -506,6 +492,16 @@ void weather_service_load_location(void)
            fscanf(fp, "%lf %lf", &latitude, &longitude) == 2) {
             name[strcspn(name, "\r\n")] = '\0';
             fscanf(fp, "%d", &follow);   /* 老格式没有第三行，保持默认关闭 */
+
+            /* 旧版保存的是英文名，迁移成城市 id */
+            if(name[0] != '\0' && weather_city_by_id(name) == NULL) {
+                const weather_city_t *legacy = weather_city_find_legacy(name);
+                if(legacy != NULL) {
+                    snprintf(name, sizeof(name), "%s", legacy->id);
+                    latitude = legacy->latitude;
+                    longitude = legacy->longitude;
+                }
+            }
 
             if(name[0] != '\0') {
                 pthread_mutex_lock(&s_lock);

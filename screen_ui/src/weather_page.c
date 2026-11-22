@@ -27,7 +27,7 @@ static lv_obj_t *create_metric(lv_obj_t *parent, const char *name, lv_obj_t **va
 {
     lv_obj_t *card = lv_obj_create(parent);
     lv_obj_remove_style_all(card);
-    lv_obj_set_size(card, 232, 204);
+    lv_obj_set_size(card, 220, 204);
     lv_obj_set_style_bg_color(card, lv_color_hex(CARD_BG), 0);
     lv_obj_set_style_bg_opa(card, LV_OPA_COVER, 0);
     lv_obj_set_style_radius(card, 18, 0);
@@ -54,7 +54,7 @@ lv_obj_t *weather_page_ui_add_city_row(lv_obj_t *list, const char *name)
 {
     lv_obj_t *row = lv_obj_create(list);
     lv_obj_remove_style_all(row);
-    lv_obj_set_size(row, lv_pct(100), 56);
+    lv_obj_set_size(row, lv_pct(100), 48);
     lv_obj_set_style_radius(row, 12, 0);
     lv_obj_set_style_bg_opa(row, LV_OPA_TRANSP, 0);
     lv_obj_set_style_bg_opa(row, LV_OPA_20, LV_STATE_PRESSED);
@@ -70,6 +70,24 @@ lv_obj_t *weather_page_ui_add_city_row(lv_obj_t *list, const char *name)
     lv_obj_set_style_text_color(label, lv_color_white(), 0);
 
     return row;
+}
+
+/* 字母索引项：固定 28x28，点击/拖动由事件模块处理 */
+lv_obj_t *weather_page_ui_add_index_letter(lv_obj_t *box, char letter)
+{
+    char text[2] = {letter, '\0'};
+
+    lv_obj_t *label = lv_label_create(box);
+    lv_label_set_text(label, text);
+    lv_obj_set_size(label, 28, 28);
+    lv_obj_set_style_text_align(label, LV_TEXT_ALIGN_CENTER, 0);
+    lv_obj_set_style_text_font(label, &lv_font_montserrat_14, 0);
+    lv_obj_set_style_text_color(label, lv_color_hex(SUB_TEXT), 0);
+    lv_obj_set_style_pad_top(label, 4, 0);
+    lv_obj_set_style_radius(label, 8, 0);
+    lv_obj_add_flag(label, LV_OBJ_FLAG_CLICKABLE);
+
+    return label;
 }
 
 /* 主页角标：当前温度短文本 */
@@ -144,24 +162,56 @@ lv_obj_t *weather_page_create(const app_def_t *app)
     lv_obj_set_style_bg_opa(follow_switch, LV_OPA_COVER, LV_PART_KNOB);
     lv_obj_set_style_shadow_width(follow_switch, 0, 0);
 
-    /* 左侧城市列表容器（城市行由事件模块填充） */
-    lv_obj_t *list = lv_obj_create(scr);
+    /* 左侧卡片：面包屑 + 省/市列表 + 字母索引 */
+    lv_obj_t *left = lv_obj_create(scr);
+    lv_obj_remove_style_all(left);
+    lv_obj_set_size(left, 276, 496);
+    lv_obj_set_pos(left, 16, 88);
+    lv_obj_set_style_bg_color(left, lv_color_hex(CARD_BG), 0);
+    lv_obj_set_style_bg_opa(left, LV_OPA_COVER, 0);
+    lv_obj_set_style_radius(left, 16, 0);
+    lv_obj_set_style_pad_all(left, 10, 0);
+    lv_obj_clear_flag(left, LV_OBJ_FLAG_SCROLLABLE);
+
+    lv_obj_t *crumb = lv_obj_create(left);
+    lv_obj_remove_style_all(crumb);
+    lv_obj_set_size(crumb, 256, 34);
+    lv_obj_set_pos(crumb, 0, 0);
+    lv_obj_add_flag(crumb, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_set_style_radius(crumb, 8, 0);
+    lv_obj_set_style_bg_color(crumb, lv_color_white(), LV_STATE_PRESSED);
+    lv_obj_set_style_bg_opa(crumb, LV_OPA_10, LV_STATE_PRESSED);
+
+    lv_obj_t *crumb_label = lv_label_create(crumb);
+    lv_label_set_text(crumb_label, "选择省份");
+    lv_obj_set_width(crumb_label, 248);
+    lv_label_set_long_mode(crumb_label, LV_LABEL_LONG_DOT);
+    lv_obj_set_style_text_font(crumb_label, &SourceHanSansCN_Medium_14, 0);
+    lv_obj_set_style_text_color(crumb_label, lv_color_hex(0xb0b6bd), 0);
+    lv_obj_align(crumb_label, LV_ALIGN_LEFT_MID, 4, 0);
+
+    lv_obj_t *list = lv_obj_create(left);
     lv_obj_remove_style_all(list);
-    lv_obj_set_size(list, 248, 496);
-    lv_obj_set_pos(list, 16, 88);
-    lv_obj_set_style_bg_color(list, lv_color_hex(CARD_BG), 0);
-    lv_obj_set_style_bg_opa(list, LV_OPA_COVER, 0);
-    lv_obj_set_style_radius(list, 16, 0);
-    lv_obj_set_style_pad_all(list, 10, 0);
+    lv_obj_set_size(list, 228, 434);
+    lv_obj_set_pos(list, 0, 42);
+    lv_obj_set_style_pad_all(list, 0, 0);
+    lv_obj_set_style_pad_row(list, 6, 0);
     lv_obj_set_flex_flow(list, LV_FLEX_FLOW_COLUMN);
-    lv_obj_set_style_pad_row(list, 8, 0);
     lv_obj_set_scroll_dir(list, LV_DIR_VER);
+
+    lv_obj_t *index_box = lv_obj_create(left);
+    lv_obj_remove_style_all(index_box);
+    lv_obj_set_size(index_box, 28, 434);
+    lv_obj_set_pos(index_box, 228, 42);
+    lv_obj_clear_flag(index_box, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_set_flex_flow(index_box, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_flex_align(index_box, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
 
     /* 右侧当前天气 */
     lv_obj_t *detail = lv_obj_create(scr);
     lv_obj_remove_style_all(detail);
-    lv_obj_set_size(detail, 728, 496);
-    lv_obj_set_pos(detail, 280, 88);
+    lv_obj_set_size(detail, 700, 496);
+    lv_obj_set_pos(detail, 308, 88);
     lv_obj_clear_flag(detail, LV_OBJ_FLAG_SCROLLABLE);
 
     lv_obj_t *top = lv_obj_create(detail);
@@ -189,13 +239,13 @@ lv_obj_t *weather_page_create(const app_def_t *app)
     /* 五个指标：3 + 2 排布 */
     lv_obj_t *grid = lv_obj_create(detail);
     lv_obj_remove_style_all(grid);
-    lv_obj_set_size(grid, 728, 424);
+    lv_obj_set_size(grid, 700, 424);
     lv_obj_set_pos(grid, 0, 72);
     lv_obj_clear_flag(grid, LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_set_flex_flow(grid, LV_FLEX_FLOW_ROW_WRAP);
     lv_obj_set_flex_align(grid, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
     lv_obj_set_style_pad_row(grid, 16, 0);
-    lv_obj_set_style_pad_column(grid, 16, 0);
+    lv_obj_set_style_pad_column(grid, 20, 0);
 
     lv_obj_t *temp = NULL;
     lv_obj_t *feels = NULL;
@@ -214,6 +264,9 @@ lv_obj_t *weather_page_create(const app_def_t *app)
     ui.city_list = list;
     ui.back_btn = back;
     ui.follow_switch = follow_switch;
+    ui.crumb_btn = crumb;
+    ui.crumb_label = crumb_label;
+    ui.index_box = index_box;
     ui.icon = icon;
     ui.city = city;
     ui.desc = desc;

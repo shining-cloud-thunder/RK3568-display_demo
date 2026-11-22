@@ -37,6 +37,9 @@ typedef struct {
     lv_obj_t *city_list;
     lv_obj_t *back_btn;
     lv_obj_t *follow_switch;
+    lv_obj_t *crumb_btn;
+    lv_obj_t *crumb_label;
+    lv_obj_t *index_box;
     lv_obj_t *icon;
     lv_obj_t *city;
     lv_obj_t *desc;
@@ -51,8 +54,11 @@ typedef struct {
 /** 绑定控件、构建城市列表、注册事件并启动刷新定时器。 */
 void weather_page_event_init(const weather_page_ui_t *ui);
 
-/** 在城市列表里加一行城市名，返回行对象供事件模块挂点击回调。 */
+/** 在城市/省份列表里加一行，返回行对象供事件模块挂点击回调。 */
 lv_obj_t *weather_page_ui_add_city_row(lv_obj_t *list, const char *name);
+
+/** 在右侧字母索引里加一个字母，返回 label 对象供事件模块挂点击回调。 */
+lv_obj_t *weather_page_ui_add_index_letter(lv_obj_t *box, char letter);
 
 #ifdef __cplusplus
 }
