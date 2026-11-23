@@ -38,9 +38,6 @@ extern const int weather_city_count;
 const weather_province_t *weather_province_by_id(const char *id);
 const weather_city_t *weather_city_by_id(const char *id);
 const weather_city_t *weather_city_find_legacy(const char *name);
-const char *weather_city_display(const char *id);
-const char *weather_province_display(const char *id);
-const char *weather_city_province_id(const char *id);
 
 #ifdef __cplusplus
 }

@@ -87,6 +87,35 @@ static bool has_ext(const char *name, const char *ext)
     return name_len >= ext_len && strcasecmp(name + name_len - ext_len, ext) == 0;
 }
 
+/*
+ * 判断一个目录项是不是可用的图片文件：
+ * 跳过 . / ..、隐藏文件、超长文件名、非图片后缀、非普通文件。
+ * 列表扫描和角标统计共用，避免两处过滤规则不一致。
+ */
+static bool is_photo_file(const struct dirent *de)
+{
+    size_t name_len = strlen(de->d_name);
+
+    if(de->d_name[0] == '.' || name_len >= NAME_LEN) {
+        return false;
+    }
+
+    if(!has_ext(de->d_name, ".png") && !has_ext(de->d_name, ".jpg") &&
+       !has_ext(de->d_name, ".jpeg") && !has_ext(de->d_name, ".bmp")) {
+        return false;
+    }
+
+    /* 手拼路径避免编译器报 snprintf 可能截断 */
+    char fs_path[PHOTO_DIR_LEN + 1 + NAME_LEN];
+    struct stat st;
+
+    memcpy(fs_path, PHOTO_DIR, PHOTO_DIR_LEN);
+    fs_path[PHOTO_DIR_LEN] = '/';
+    memcpy(fs_path + PHOTO_DIR_LEN + 1, de->d_name, name_len + 1);
+
+    return stat(fs_path, &st) == 0 && S_ISREG(st.st_mode);
+}
+
 /* 释放我们自己生成的图像缓冲，并把描述符复位 */
 static void free_dsc(lv_img_dsc_t *dsc)
 {
@@ -437,31 +466,11 @@ static void scan_photos(void)
 
     struct dirent *de;
     while((de = readdir(dir)) != NULL && s_photo_count < PHOTO_MAX) {
-        size_t name_len = strlen(de->d_name);
-
-        /* 跳过 . / ..、隐藏文件，以及长到放不下的名字 */
-        if(de->d_name[0] == '.' || name_len >= NAME_LEN) {
+        if(!is_photo_file(de)) {
             continue;
         }
 
-        if(!has_ext(de->d_name, ".png") && !has_ext(de->d_name, ".jpg") &&
-           !has_ext(de->d_name, ".jpeg") && !has_ext(de->d_name, ".bmp")) {
-            continue;
-        }
-
-        /* 只保留普通文件；手拼路径避免编译器报 snprintf 可能截断 */
-        char fs_path[PHOTO_DIR_LEN + 1 + NAME_LEN];
-        struct stat st;
-
-        memcpy(fs_path, PHOTO_DIR, PHOTO_DIR_LEN);
-        fs_path[PHOTO_DIR_LEN] = '/';
-        memcpy(fs_path + PHOTO_DIR_LEN + 1, de->d_name, name_len + 1);
-
-        if(stat(fs_path, &st) != 0 || !S_ISREG(st.st_mode)) {
-            continue;
-        }
-
-        memcpy(s_photos[s_photo_count].name, de->d_name, name_len + 1);
+        memcpy(s_photos[s_photo_count].name, de->d_name, strlen(de->d_name) + 1);
         s_photo_count++;
     }
     closedir(dir);
@@ -487,23 +496,7 @@ const char *photos_page_badge(void)
 
     struct dirent *de;
     while((de = readdir(dir)) != NULL) {
-        size_t name_len = strlen(de->d_name);
-        if(de->d_name[0] == '.' || name_len >= NAME_LEN) {
-            continue;
-        }
-
-        if(!has_ext(de->d_name, ".png") && !has_ext(de->d_name, ".jpg") &&
-           !has_ext(de->d_name, ".jpeg") && !has_ext(de->d_name, ".bmp")) {
-            continue;
-        }
-
-        char fs_path[PHOTO_DIR_LEN + 1 + NAME_LEN];
-        struct stat st;
-        memcpy(fs_path, PHOTO_DIR, PHOTO_DIR_LEN);
-        fs_path[PHOTO_DIR_LEN] = '/';
-        memcpy(fs_path + PHOTO_DIR_LEN + 1, de->d_name, name_len + 1);
-
-        if(stat(fs_path, &st) == 0 && S_ISREG(st.st_mode)) {
+        if(is_photo_file(de)) {
             count++;
         }
     }

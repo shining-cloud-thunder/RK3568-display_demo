@@ -416,24 +416,6 @@ const weather_city_t *weather_city_by_id(const char *id)
     return NULL;
 }
 
-const char *weather_city_display(const char *id)
-{
-    const weather_city_t *city = weather_city_by_id(id);
-    return city != NULL ? city->name : (id != NULL ? id : "");
-}
-
-const char *weather_province_display(const char *id)
-{
-    const weather_province_t *prov = weather_province_by_id(id);
-    return prov != NULL ? prov->name : (id != NULL ? id : "");
-}
-
-const char *weather_city_province_id(const char *id)
-{
-    const weather_city_t *city = weather_city_by_id(id);
-    return city != NULL ? city->province_id : NULL;
-}
-
 /* 兼容旧版 /root/.weather_location 里保存的英文城市名 */
 const weather_city_t *weather_city_find_legacy(const char *name)
 {
