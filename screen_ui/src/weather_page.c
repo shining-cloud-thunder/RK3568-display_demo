@@ -12,6 +12,7 @@
 #include "../include/weather_page.h"
 #include "../include/weather_service.h"
 #include "../include/ui_fonts.h"
+#include "../include/ui_image.h"
 
 #include <stdio.h>
 
@@ -20,10 +21,9 @@
 #define CARD_BG 0x1b1f26
 #define SUB_TEXT 0x9aa0a6
 
-LV_IMG_DECLARE(sunny);
-
-/* 指标卡：上方小标题，下方大数值 */
-static lv_obj_t *create_metric(lv_obj_t *parent, const char *name, lv_obj_t **value_label)
+/* 指标卡：上方图标+小标题，下方大数值 */
+static lv_obj_t *create_metric(lv_obj_t *parent, const char *name, const char *icon_path,
+                               lv_obj_t **value_label)
 {
     lv_obj_t *card = lv_obj_create(parent);
     lv_obj_remove_style_all(card);
@@ -37,7 +37,18 @@ static lv_obj_t *create_metric(lv_obj_t *parent, const char *name, lv_obj_t **va
     lv_obj_set_flex_flow(card, LV_FLEX_FLOW_COLUMN);
     lv_obj_set_flex_align(card, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
 
-    lv_obj_t *title = lv_label_create(card);
+    lv_obj_t *head = lv_obj_create(card);
+    lv_obj_remove_style_all(head);
+    lv_obj_set_size(head, lv_pct(100), 28);
+    lv_obj_clear_flag(head, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_clear_flag(head, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_set_flex_flow(head, LV_FLEX_FLOW_ROW);
+    lv_obj_set_flex_align(head, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_set_style_pad_column(head, 8, 0);
+
+    ui_image_create_sized(head, icon_path, 24);
+
+    lv_obj_t *title = lv_label_create(head);
     lv_label_set_text(title, name);
     lv_obj_set_style_text_font(title, &SourceHanSansCN_Medium_14, 0);
     lv_obj_set_style_text_color(title, lv_color_hex(SUB_TEXT), 0);
@@ -202,7 +213,6 @@ lv_obj_t *weather_page_create(const app_def_t *app)
     lv_obj_set_style_pad_column(top, 14, 0);
 
     lv_obj_t *icon = lv_img_create(top);
-    lv_img_set_src(icon, &sunny);
     lv_obj_add_flag(icon, LV_OBJ_FLAG_HIDDEN);
 
     lv_obj_t *city = lv_label_create(top);
@@ -258,11 +268,11 @@ lv_obj_t *weather_page_create(const app_def_t *app)
     lv_obj_t *wind = NULL;
     lv_obj_t *precip = NULL;
 
-    create_metric(grid, "温度", &temp);
-    create_metric(grid, "体感温度", &feels);
-    create_metric(grid, "湿度", &humidity);
-    create_metric(grid, "风速", &wind);
-    create_metric(grid, "降水", &precip);
+    create_metric(grid, "温度", "weather_icons/temp.png", &temp);
+    create_metric(grid, "体感温度", "weather_icons/feels_like.png", &feels);
+    create_metric(grid, "湿度", "weather_icons/humidity.png", &humidity);
+    create_metric(grid, "风速", "weather_icons/wind.png", &wind);
+    create_metric(grid, "降水", "weather_icons/precip.png", &precip);
 
     weather_page_ui_t ui;
     ui.screen = scr;

@@ -45,6 +45,21 @@ bool ui_image_resolve(const char *path, char *lv_path, size_t size);
 lv_obj_t *ui_image_create(lv_obj_t *parent, const char *path);
 
 /**
+ * 从文件创建指定高度的图片（按原始比例缩放）。
+ * @param parent        父对象
+ * @param path          图片路径（BMP/PNG/SJPG）
+ * @param target_height 目标显示高度，宽度按原图比例计算
+ * @return 成功返回 lv_img；文件不存在或无法解码返回 NULL
+ */
+lv_obj_t *ui_image_create_sized(lv_obj_t *parent, const char *path, int target_height);
+
+/**
+ * 把已有 lv_img 的图源切换成文件，并缩放到指定高度。
+ * @return 成功 true；失败 false（保持原图不变）
+ */
+bool ui_image_set_sized(lv_obj_t *img, const char *path, int target_height);
+
+/**
  * 把已有 lv_img 的图源切换成文件。
  * @param img  由 lv_img_create 创建的对象
  * @param path 图片路径

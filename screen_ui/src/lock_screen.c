@@ -10,9 +10,6 @@
 #include "../include/lock_screen.h"
 #include "../include/ui_fonts.h"
 
-/* 天气图标资源：由 screen_ui/imgs/sunny.c 导出 */
-LV_IMG_DECLARE(sunny);
-
 /* 背景图资源：screen_ui/imgs/mountain.c，1024x600 的 SJPG 压缩图 */
 LV_IMG_DECLARE(mountain);
 
@@ -123,7 +120,6 @@ void lock_screen_show(void (*on_unlock)(void))
     lv_obj_set_flex_align(weather_box, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
 
     lv_obj_t *weather_icon = lv_img_create(weather_box);
-    lv_img_set_src(weather_icon, &sunny);
     lv_obj_add_flag(weather_icon, LV_OBJ_FLAG_HIDDEN);
 
     lv_obj_t *weather_temp = lv_label_create(weather_box);

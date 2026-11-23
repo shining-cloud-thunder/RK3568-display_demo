@@ -5,6 +5,7 @@
 
 #include "../include/lock_screen.h"
 #include "../include/weather_page.h"
+#include "../include/ui_image.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -261,11 +262,10 @@ static void weather_show_values(const weather_info_t *info)
     lv_label_set_text(s_weather_temp, buf);
     lv_label_set_text(s_weather_desc, info->description ? info->description : "");
 
-    const lv_img_dsc_t *icon = weather_page_icon_for(info->description);
-    if(icon == NULL) {
+    const char *icon_path = weather_page_icon_path(info->description);
+    if(!ui_image_set_sized(s_weather_icon, icon_path, 48)) {
         lv_obj_add_flag(s_weather_icon, LV_OBJ_FLAG_HIDDEN);
     } else {
-        lv_img_set_src(s_weather_icon, icon);
         lv_obj_clear_flag(s_weather_icon, LV_OBJ_FLAG_HIDDEN);
     }
 }

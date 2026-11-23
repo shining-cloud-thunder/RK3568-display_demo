@@ -278,7 +278,47 @@ static int s_pg_index = 0;
 static lv_timer_t *s_pg_timer = NULL;
 static unsigned s_pg_weather_ver = 0xFFFFFFFFu;
 
-/* 切换页码：重建网格 + 更新页码点颜色 */
+/* ------------------------------ 翻页（跟手滚动） ------------------------------ */
+
+static void home_update_dots(int page)
+{
+    for(int i = 0; i < s_pg_dot_count; i++) {
+        if(s_pg_dots[i] == NULL) {
+            continue;
+        }
+        lv_obj_set_style_bg_opa(s_pg_dots[i], i == page ? LV_OPA_COVER : LV_OPA_30, 0);
+    }
+}
+
+/* 手指拖动时不断根据滚动位置更新当前页和页码点 */
+static void home_scroll_cb(lv_event_t *e)
+{
+    (void)e;
+
+    if(s_pg_grid == NULL) {
+        return;
+    }
+
+    int page_w = lv_obj_get_width(s_pg_grid);
+    if(page_w <= 0) {
+        return;
+    }
+
+    int page = (lv_obj_get_scroll_x(s_pg_grid) + page_w / 2) / page_w;
+    int pages = home_screen_page_count();
+    if(page < 0) {
+        page = 0;
+    }
+    if(page >= pages) {
+        page = pages - 1;
+    }
+
+    if(page != s_pg_index) {
+        s_pg_index = page;
+        home_update_dots(page);
+    }
+}
+
 static void home_show_page(int page)
 {
     if(s_pg_grid == NULL) {
@@ -295,60 +335,15 @@ static void home_show_page(int page)
     if(page >= pages) {
         page = pages - 1;
     }
+
     s_pg_index = page;
+    home_update_dots(page);
 
-    home_screen_build_tiles(s_pg_grid, page);
-
-    for(int i = 0; i < s_pg_dot_count; i++) {
-        if(s_pg_dots[i] == NULL) {
-            continue;
-        }
-        lv_obj_set_style_bg_opa(s_pg_dots[i], i == page ? LV_OPA_COVER : LV_OPA_30, 0);
+    int page_w = lv_obj_get_width(s_pg_grid);
+    if(page_w <= 0) {
+        page_w = 1;
     }
-}
-
-/* 左右滑动翻页：延后到事件处理结束再切页，避免在事件回调里删除当前目标 */
-static void home_async_page(void *p)
-{
-    home_show_page((int)(intptr_t)p);
-}
-
-static void home_gesture_cb(lv_event_t *e)
-{
-    (void)e;
-
-    int pages = home_screen_page_count();
-    if(pages <= 1) {
-        return;
-    }
-
-    lv_indev_t *indev = lv_indev_get_act();
-    if(indev == NULL) {
-        return;
-    }
-
-    lv_dir_t dir = lv_indev_get_gesture_dir(indev);
-    int target = s_pg_index;
-    if(dir == LV_DIR_LEFT) {
-        target = s_pg_index + 1;
-    }
-    else if(dir == LV_DIR_RIGHT) {
-        target = s_pg_index - 1;
-    }
-    else {
-        return;
-    }
-
-    if(target < 0) {
-        target = 0;
-    }
-    if(target >= pages) {
-        target = pages - 1;
-    }
-
-    if(target != s_pg_index) {
-        lv_async_call(home_async_page, (void *)(intptr_t)target);
-    }
+    lv_obj_scroll_to_x(s_pg_grid, page * page_w, LV_ANIM_ON);
 }
 
 static void home_dot_clicked_cb(lv_event_t *e)
@@ -415,6 +410,8 @@ void home_screen_event_init(lv_obj_t *screen, lv_obj_t *grid,
                             lv_obj_t *weather_temp, lv_obj_t *weather_desc,
                             lv_obj_t **dots, int dot_count)
 {
+    (void)screen;
+
     s_pg_grid = grid;
     s_pg_time = time_label;
     s_pg_date = date_label;
@@ -425,8 +422,8 @@ void home_screen_event_init(lv_obj_t *screen, lv_obj_t *grid,
     s_pg_index = 0;
     s_pg_weather_ver = 0xFFFFFFFFu;
 
-    /* 卡片和网格都开了 EVENT_BUBBLE，滑动手势最终冒泡到屏幕 */
-    lv_obj_add_event_cb(screen, home_gesture_cb, LV_EVENT_GESTURE, NULL);
+    /* 跟手翻页：滚动容器自己处理拖动和吸附，这里只同步页码点 */
+    lv_obj_add_event_cb(s_pg_grid, home_scroll_cb, LV_EVENT_SCROLL, NULL);
 
     /* 页码点：事件挂在 20x20 的命中区（圆点的父对象）上 */
     for(int i = 0; i < dot_count; i++) {

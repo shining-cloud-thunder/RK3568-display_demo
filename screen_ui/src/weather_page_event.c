@@ -6,37 +6,63 @@
 #include "../include/weather_page.h"
 #include "../include/weather_cities.h"
 #include "../include/weather_service.h"
+#include "../include/ui_image.h"
 
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
 
-/* 天气图标资源：由 screen_ui/imgs/sunny.c / duoyun.c / rainy.c / snowy.c 导出 */
-LV_IMG_DECLARE(sunny);
-LV_IMG_DECLARE(duoyun);
-LV_IMG_DECLARE(rainy);
-LV_IMG_DECLARE(snowy);
-
-const lv_img_dsc_t *weather_page_icon_for(const char *desc)
+/* 天气描述 -> 图标文件（相对 weather_icons/）；未知描述回落到 unknown.png */
+const char *weather_page_icon_path(const char *desc)
 {
     if(desc == NULL) {
         return NULL;
     }
 
-    if(strstr(desc, "雨") || strstr(desc, "雷")) {
-        return &rainy;
+    if(strcmp(desc, "晴") == 0) {
+        return "weather_icons/sunny.png";
     }
-    if(strstr(desc, "雪")) {
-        return &snowy;
+    if(strcmp(desc, "晴间多云") == 0) {
+        return "weather_icons/partly_cloudy.png";
     }
-    if(strstr(desc, "云") || strstr(desc, "阴") || strstr(desc, "雾")) {
-        return &duoyun;
+    if(strcmp(desc, "多云") == 0) {
+        return "weather_icons/cloudy.png";
     }
-    if(strstr(desc, "晴")) {
-        return &sunny;
+    if(strcmp(desc, "阴") == 0) {
+        return "weather_icons/overcast.png";
+    }
+    if(strcmp(desc, "雾") == 0) {
+        return "weather_icons/fog.png";
+    }
+    if(strcmp(desc, "毛毛雨") == 0) {
+        return "weather_icons/light_rain.png";      /* 兜底：小雨 */
+    }
+    if(strcmp(desc, "小雨") == 0) {
+        return "weather_icons/light_rain.png";
+    }
+    if(strcmp(desc, "中雨") == 0) {
+        return "weather_icons/heavy_rain.png";      /* 兜底：大雨 */
+    }
+    if(strcmp(desc, "大雨") == 0) {
+        return "weather_icons/heavy_rain.png";
+    }
+    if(strcmp(desc, "冻雨") == 0) {
+        return "weather_icons/freezing_rain.png";
+    }
+    if(strcmp(desc, "雪") == 0) {
+        return "weather_icons/moderate_snow.png";
+    }
+    if(strcmp(desc, "阵雨") == 0) {
+        return "weather_icons/light_rain.png";      /* 兜底：小雨 */
+    }
+    if(strcmp(desc, "阵雪") == 0) {
+        return "weather_icons/moderate_snow.png";   /* 兜底：中雪 */
+    }
+    if(strcmp(desc, "雷雨") == 0) {
+        return "weather_icons/thunder.png";
     }
 
-    return NULL;
+    return "weather_icons/unknown.png";
 }
 
 /* 行高、行距、滚动步长必须和 weather_page.c 的列表样式一致 */
@@ -80,11 +106,10 @@ static void update_ui(const weather_info_t *info)
     lv_label_set_text(s_ui.city, weather_service_city_display(info->city));
     lv_label_set_text(s_ui.desc, info->description ? info->description : "");
 
-    const lv_img_dsc_t *icon = weather_page_icon_for(info->description);
-    if(icon == NULL) {
+    const char *icon_path = weather_page_icon_path(info->description);
+    if(!ui_image_set_sized(s_ui.icon, icon_path, 48)) {
         lv_obj_add_flag(s_ui.icon, LV_OBJ_FLAG_HIDDEN);
     } else {
-        lv_img_set_src(s_ui.icon, icon);
         lv_obj_clear_flag(s_ui.icon, LV_OBJ_FLAG_HIDDEN);
     }
 

@@ -18,6 +18,7 @@
 #include "../include/photos_page.h"
 #include "../include/weather_page.h"
 #include "../include/ui_fonts.h"
+#include "../include/ui_image.h"
 
 #define SCREEN_W 1024
 
@@ -65,9 +66,6 @@ static const app_def_t s_apps[] = {
 static lv_obj_t *s_dots[MAX_PAGES];
 static int s_dot_count = 0;
 
-/* 天气主卡独立于网格：翻页清理网格时不能被删掉 */
-static lv_obj_t *s_weather_hero = NULL;
-
 int home_screen_page_count(void)
 {
     return PAGE_COUNT;
@@ -100,9 +98,14 @@ static lv_obj_t *glass_panel(lv_obj_t *parent, int x, int y, int w, int h, int r
  */
 static void apply_card_surface(lv_obj_t *card, uint32_t color, lv_opa_t tint, bool glow)
 {
+    /*
+     * lv_color_mix(c1, c2, mix) 的语义：mix=0 取 c2，mix=255 取 c1。
+     * 所以这里把“主题色”放 c1、“基色”放 c2，tint 很小时得到的是
+     * 以基色为主的表面，只带一点点主题色。
+     */
     lv_color_t accent = lv_color_hex(color);
-    lv_color_t top = lv_color_mix(lv_color_hex(0x2b323d), accent, tint);
-    lv_color_t bottom = lv_color_mix(lv_color_hex(0x1e252e), accent, (lv_opa_t)(tint / 2));
+    lv_color_t top = lv_color_mix(accent, lv_color_hex(0x2a3039), tint);
+    lv_color_t bottom = lv_color_mix(accent, lv_color_hex(0x1c222a), (lv_opa_t)(tint / 2));
 
     lv_obj_set_style_radius(card, 20, 0);
     lv_obj_set_style_bg_color(card, top, 0);
@@ -133,7 +136,7 @@ static lv_obj_t *create_icon_box(lv_obj_t *parent, const app_def_t *app,
     lv_obj_set_size(box, size, size);
     lv_obj_set_style_radius(box, radius, 0);
     lv_obj_set_style_bg_color(box, lv_color_hex(app->color), 0);
-    lv_obj_set_style_bg_opa(box, 30, 0);
+    lv_obj_set_style_bg_opa(box, 22, 0);
     lv_obj_clear_flag(box, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_clear_flag(box, LV_OBJ_FLAG_SCROLLABLE);
 
@@ -160,7 +163,7 @@ static void add_badge(lv_obj_t *tile, const app_def_t *app, int x, int y)
     lv_obj_set_pos(pill, x, y);
     lv_obj_set_size(pill, 44, 22);
     lv_obj_set_style_bg_color(pill, lv_color_hex(app->color), 0);
-    lv_obj_set_style_bg_opa(pill, LV_OPA_40, 0);
+    lv_obj_set_style_bg_opa(pill, 28, 0);
     lv_obj_set_style_radius(pill, LV_RADIUS_CIRCLE, 0);
     lv_obj_clear_flag(pill, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_clear_flag(pill, LV_OBJ_FLAG_SCROLLABLE);
@@ -186,7 +189,11 @@ static void create_app_tile(lv_obj_t *parent, const app_def_t *app, int x, int y
     /* 手势需要冒泡到主页根对象，翻页事件统一在事件模块处理 */
     lv_obj_add_flag(tile, LV_OBJ_FLAG_EVENT_BUBBLE);
 
-    apply_card_surface(tile, app->color, 18, false);
+    /*
+     * 普通卡片保留很轻的 App 基色（约 4%），
+     * 既不会变成纯色块，也不会完全丢掉各自的颜色身份。
+     */
+    apply_card_surface(tile, app->color, 10, false);
     lv_obj_add_event_cb(tile, home_screen_app_clicked_cb, LV_EVENT_CLICKED, (void *)app);
 
     /*
@@ -224,13 +231,13 @@ static lv_obj_t *create_weather_hero(lv_obj_t *parent, const app_def_t *app,
 {
     lv_obj_t *hero = lv_obj_create(parent);
     lv_obj_remove_style_all(hero);
-    lv_obj_set_pos(hero, MARGIN_X, CONTENT_Y);
+    lv_obj_set_pos(hero, MARGIN_X, 0);
     lv_obj_set_size(hero, HERO_W, HERO_H);
     lv_obj_clear_flag(hero, LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_add_flag(hero, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_add_flag(hero, LV_OBJ_FLAG_EVENT_BUBBLE);
 
-    apply_card_surface(hero, app->color, 56, true);
+    apply_card_surface(hero, app->color, 44, true);
     lv_obj_add_event_cb(hero, home_screen_app_clicked_cb, LV_EVENT_CLICKED, (void *)app);
 
     /* 右下角的同色光晕，向右下溢出，被卡片圆角裁成一段弧 */
@@ -251,12 +258,18 @@ static lv_obj_t *create_weather_hero(lv_obj_t *parent, const app_def_t *app,
     lv_obj_clear_flag(tag, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_set_pos(tag, 32, 28);
 
-    lv_obj_t *icon = lv_label_create(hero);
-    lv_label_set_text(icon, app->symbol);
-    lv_obj_set_style_text_font(icon, &lv_font_montserrat_48, 0);
-    lv_obj_set_style_text_color(icon, lv_color_hex(app->color), 0);
-    lv_obj_clear_flag(icon, LV_OBJ_FLAG_CLICKABLE);
-    lv_obj_set_pos(icon, HERO_W - 32 - 48, 24);
+    lv_obj_t *icon = ui_image_create_sized(hero, "weather_icons/weather_app.png", 52);
+    if(icon != NULL) {
+        lv_obj_align(icon, LV_ALIGN_TOP_RIGHT, -32, 24);
+    } else {
+        /* 图标文件缺失时退回原来的符号 */
+        lv_obj_t *fallback = lv_label_create(hero);
+        lv_label_set_text(fallback, app->symbol);
+        lv_obj_set_style_text_font(fallback, &lv_font_montserrat_48, 0);
+        lv_obj_set_style_text_color(fallback, lv_color_hex(app->color), 0);
+        lv_obj_clear_flag(fallback, LV_OBJ_FLAG_CLICKABLE);
+        lv_obj_set_pos(fallback, HERO_W - 32 - 48, 24);
+    }
 
     lv_obj_t *temp = lv_label_create(hero);
     lv_label_set_text(temp, "--°C");
@@ -296,15 +309,6 @@ void home_screen_build_tiles(lv_obj_t *grid, int page)
 
     lv_obj_clean(grid);
 
-    /* 天气主卡只属于第一页 */
-    if(s_weather_hero != NULL) {
-        if(page == 0) {
-            lv_obj_clear_flag(s_weather_hero, LV_OBJ_FLAG_HIDDEN);
-        } else {
-            lv_obj_add_flag(s_weather_hero, LV_OBJ_FLAG_HIDDEN);
-        }
-    }
-
     if(page == 0) {
         /* 第一页：左侧天气主卡，右侧 2x2 放 4 个 App */
         for(int i = 0; i < FIRST_PAGE_APPS; i++) {
@@ -316,7 +320,7 @@ void home_screen_build_tiles(lv_obj_t *grid, int page)
             int col = i % 2;
             int row = i / 2;
             create_app_tile(grid, &s_apps[idx],
-                            RIGHT_X + col * (TILE_W + GRID_GAP),
+                            MARGIN_X + RIGHT_X + col * (TILE_W + GRID_GAP),
                             row * (TILE_H + GRID_GAP));
         }
         return;
@@ -337,7 +341,7 @@ void home_screen_build_tiles(lv_obj_t *grid, int page)
         int col = i % 4;
         int row = i / 4;
         create_app_tile(grid, &s_apps[idx],
-                        col * (TILE_W + GRID_GAP),
+                        MARGIN_X + col * (TILE_W + GRID_GAP),
                         row * (TILE_H + GRID_GAP));
     }
 }
@@ -399,7 +403,6 @@ static void home_page_deleted_cb(lv_event_t *e)
     (void)e;
     home_screen_event_deinit();
     s_dot_count = 0;
-    s_weather_hero = NULL;
 }
 
 void home_screen_show(void)
@@ -440,20 +443,40 @@ void home_screen_show(void)
     lv_obj_set_style_text_color(lock_icon, lv_color_hex(0xe6e8ea), 0);
     lv_obj_center(lock_icon);
 
-    /* 内容容器：只放功能卡；天气主卡是它的兄弟节点，避免被翻页清理 */
-    lv_obj_t *grid = lv_obj_create(scr);
-    lv_obj_remove_style_all(grid);
-    lv_obj_set_pos(grid, MARGIN_X, CONTENT_Y);
-    lv_obj_set_size(grid, CONTENT_W, CONTENT_H);
-    lv_obj_clear_flag(grid, LV_OBJ_FLAG_SCROLLABLE);
-    lv_obj_add_flag(grid, LV_OBJ_FLAG_CLICKABLE);
-    /* 让卡片上的滑动手势继续冒泡到屏幕 */
-    lv_obj_add_flag(grid, LV_OBJ_FLAG_EVENT_BUBBLE);
+    /*
+     * 横向滚动容器：手指拖动时内容跟手移动，松手按页吸附。
+     * 每一页是一个 1024 宽的容器，页内再放天气主卡/应用卡。
+     */
+    lv_obj_t *viewport = lv_obj_create(scr);
+    lv_obj_remove_style_all(viewport);
+    lv_obj_set_pos(viewport, 0, CONTENT_Y);
+    lv_obj_set_size(viewport, SCREEN_W, CONTENT_H);
+    lv_obj_set_scroll_dir(viewport, LV_DIR_HOR);
+    lv_obj_set_scrollbar_mode(viewport, LV_SCROLLBAR_MODE_OFF);
+    lv_obj_set_scroll_snap_x(viewport, LV_SCROLL_SNAP_START);
+    lv_obj_clear_flag(viewport, LV_OBJ_FLAG_SCROLL_ELASTIC);
+    lv_obj_set_flex_flow(viewport, LV_FLEX_FLOW_ROW);
+    lv_obj_set_flex_align(viewport, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
+    lv_obj_set_style_pad_all(viewport, 0, 0);
+    lv_obj_set_style_pad_column(viewport, 0, 0);
 
-    /* 天气主卡放在网格之后创建，保证它盖在网格上方、点击优先 */
     lv_obj_t *weather_temp = NULL;
     lv_obj_t *weather_desc = NULL;
-    s_weather_hero = create_weather_hero(scr, &s_apps[0], &weather_temp, &weather_desc);
+
+    for(int p = 0; p < PAGE_COUNT; p++) {
+        lv_obj_t *page = lv_obj_create(viewport);
+        lv_obj_remove_style_all(page);
+        lv_obj_set_size(page, SCREEN_W, CONTENT_H);
+        lv_obj_clear_flag(page, LV_OBJ_FLAG_SCROLLABLE);
+        lv_obj_clear_flag(page, LV_OBJ_FLAG_CLICKABLE);
+
+        home_screen_build_tiles(page, p);
+
+        /* 天气主卡只属于第一页，跟着页面一起滚动 */
+        if(p == 0) {
+            create_weather_hero(page, &s_apps[0], &weather_temp, &weather_desc);
+        }
+    }
 
     /* 多页显示页码点；单页用一条底部指示条收尾 */
     s_dot_count = 0;
@@ -464,7 +487,7 @@ void home_screen_show(void)
     }
 
     /* 控件建好后交给事件模块：绑定、注册、定时器、首屏 */
-    home_screen_event_init(scr, grid, time_label, date_label,
+    home_screen_event_init(scr, viewport, time_label, date_label,
                            weather_temp, weather_desc, s_dots, s_dot_count);
 
     lv_obj_add_event_cb(scr, home_page_deleted_cb, LV_EVENT_DELETE, NULL);

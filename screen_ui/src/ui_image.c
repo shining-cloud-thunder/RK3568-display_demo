@@ -95,3 +95,59 @@ bool ui_image_set_src(lv_obj_t *img, const char *path)
     lv_img_set_src(img, lv_path);
     return true;
 }
+
+bool ui_image_set_sized(lv_obj_t *img, const char *path, int target_height)
+{
+    if(img == NULL || target_height <= 0) {
+        return false;
+    }
+
+    char lv_path[512];
+    if(!ui_image_resolve(path, lv_path, sizeof(lv_path))) {
+        return false;
+    }
+
+    lv_img_header_t header;
+    if(lv_img_decoder_get_info(lv_path, &header) != LV_RES_OK ||
+       header.w <= 0 || header.h <= 0) {
+        return false;
+    }
+
+    uint32_t zoom = (uint32_t)target_height * 256U / (uint32_t)header.h;
+    if(zoom == 0) {
+        zoom = 1;
+    }
+
+    /*
+     * 必须用 REAL 尺寸模式：
+     * VIRTUAL 模式下 zoom 围绕原图中心缩放，48px 的对象会把缩放后的图裁到外面，
+     * 看起来就是空白。REAL 模式会把绘制区域按缩放后的尺寸重新居中。
+     */
+    lv_img_set_size_mode(img, LV_IMG_SIZE_MODE_REAL);
+    lv_img_set_src(img, lv_path);
+    lv_img_set_zoom(img, (uint16_t)zoom);
+    lv_obj_set_size(img,
+                    (lv_coord_t)((uint32_t)header.w * zoom / 256U),
+                    (lv_coord_t)target_height);
+    return true;
+}
+
+lv_obj_t *ui_image_create_sized(lv_obj_t *parent, const char *path, int target_height)
+{
+    if(parent == NULL) {
+        return NULL;
+    }
+
+    lv_obj_t *img = lv_img_create(parent);
+    if(img == NULL) {
+        return NULL;
+    }
+
+    if(!ui_image_set_sized(img, path, target_height)) {
+        lv_obj_del(img);
+        return NULL;
+    }
+
+    lv_obj_clear_flag(img, LV_OBJ_FLAG_CLICKABLE);
+    return img;
+}

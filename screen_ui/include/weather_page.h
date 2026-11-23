@@ -25,10 +25,11 @@ lv_obj_t *weather_page_create(const app_def_t *app);
 const char *weather_page_badge(void);
 
 /**
- * 按天气描述选图标，没匹配到返回 NULL（调用方自行隐藏图片）。
+ * 按天气描述返回图标文件路径（相对 weather_icons/）。
+ * 未知描述返回 unknown.png；description 为 NULL 返回 NULL。
  * 锁屏天气卡片和天气详情页共用。
  */
-const lv_img_dsc_t *weather_page_icon_for(const char *description);
+const char *weather_page_icon_path(const char *description);
 
 /* -------------------- 以下接口供 UI 与事件模块内部配合 -------------------- */
 
