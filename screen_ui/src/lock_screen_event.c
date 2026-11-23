@@ -7,6 +7,7 @@
 #include "../include/weather_page.h"
 
 #include <stdio.h>
+#include <string.h>
 #include <time.h>
 
 /* 解锁完成后不再重复触发 */
@@ -35,7 +36,7 @@ static void slider_anim_exec_cb(void *var, int32_t v)
 
 /* ------------------------------ 待机提示动画 ------------------------------ */
 
-#define HINT_NUDGE_MAX 20        /* 轻推幅度：范围 0~1000，20 约等于 2%（约 13px） */
+#define HINT_NUDGE_MAX 10        /* 轻推幅度：范围 0~1000，20 约等于 2%（约 13px） */
 #define HINT_NUDGE_SWAYS 3       /* 每轮连续摆动几下 */
 #define HINT_NUDGE_GAP_MS 5000   /* 两轮提示之间的间隔 */
 
@@ -93,6 +94,7 @@ static void hint_burst_start(void)
     lv_anim_init(&a);
     lv_anim_set_var(&a, s_slider);
     lv_anim_set_exec_cb(&a, hint_nudge_exec_cb);
+    // 轻推幅度：范围 0~20，20 约等于 2%（约 13px）
     lv_anim_set_values(&a, 0, HINT_NUDGE_MAX);
     lv_anim_set_time(&a, 450);
     lv_anim_set_playback_time(&a, 450);
@@ -242,17 +244,21 @@ void lock_screen_slider_value_cb(lv_event_t *e)
     lv_obj_set_style_text_opa(s_hint_label, opa, 0);
 }
 
-void lock_screen_weather_update(const weather_info_t *info)
-{
-    if(info == NULL || s_weather_icon == NULL || s_weather_temp == NULL ||
-       s_weather_city == NULL || s_weather_desc == NULL) {
-        return;
-    }
+/* 当前卡片上显示的锁屏城市 id，用于判断是否已经跟上位置变化 */
+static char s_lock_city_id[32];
 
+static void weather_show_empty(void)
+{
+    lv_label_set_text(s_weather_temp, "--°C");
+    lv_label_set_text(s_weather_desc, "");
+    lv_obj_add_flag(s_weather_icon, LV_OBJ_FLAG_HIDDEN);
+}
+
+static void weather_show_values(const weather_info_t *info)
+{
     char buf[16];
     snprintf(buf, sizeof(buf), "%d°C", info->temperature);
     lv_label_set_text(s_weather_temp, buf);
-    lv_label_set_text(s_weather_city, weather_service_city_display(info->city));
     lv_label_set_text(s_weather_desc, info->description ? info->description : "");
 
     const lv_img_dsc_t *icon = weather_page_icon_for(info->description);
@@ -262,6 +268,51 @@ void lock_screen_weather_update(const weather_info_t *info)
         lv_img_set_src(s_weather_icon, icon);
         lv_obj_clear_flag(s_weather_icon, LV_OBJ_FLAG_HIDDEN);
     }
+}
+
+void lock_screen_weather_sync_location(void)
+{
+    if(s_weather_icon == NULL || s_weather_temp == NULL ||
+       s_weather_city == NULL || s_weather_desc == NULL) {
+        return;
+    }
+
+    weather_location_t lock;
+    weather_service_lock_get_location(&lock);
+    if(strcmp(lock.name, s_lock_city_id) == 0) {
+        return;
+    }
+
+    snprintf(s_lock_city_id, sizeof(s_lock_city_id), "%s", lock.name);
+    lv_label_set_text(s_weather_city, weather_service_city_display(lock.name));
+
+    /* 城市换过了，旧快照不属于它，先显示占位；新数据到了再填 */
+    weather_info_t info;
+    if(weather_service_lock_get(&info) && strcmp(info.city, lock.name) == 0) {
+        weather_show_values(&info);
+    } else {
+        weather_show_empty();
+    }
+}
+
+void lock_screen_weather_update(const weather_info_t *info)
+{
+    if(info == NULL || s_weather_icon == NULL || s_weather_temp == NULL ||
+       s_weather_city == NULL || s_weather_desc == NULL) {
+        return;
+    }
+
+    weather_location_t lock;
+    weather_service_lock_get_location(&lock);
+
+    /* 数据必须属于当前锁屏城市，否则丢弃，避免旧城市数值挂到新城市名下 */
+    if(strcmp(info->city, lock.name) != 0) {
+        return;
+    }
+
+    snprintf(s_lock_city_id, sizeof(s_lock_city_id), "%s", lock.name);
+    lv_label_set_text(s_weather_city, weather_service_city_display(lock.name));
+    weather_show_values(info);
 }
 
 /*
@@ -286,11 +337,9 @@ void lock_screen_event_init(lv_obj_t *slider, lv_obj_t *hint_label,
     s_unlocked = false;
     s_hint_anim_active = false;
 
-    /* 重新进锁屏时卡片是新建的，先用服务里的最近快照回填，避免显示占位符 */
-    weather_info_t weather;
-    if(weather_service_lock_get(&weather)) {
-        lock_screen_weather_update(&weather);
-    }
+    /* 城市名直接取自锁屏位置（不依赖网络）；数据有且属于该城市才回填 */
+    s_lock_city_id[0] = '\0';
+    lock_screen_weather_sync_location();
 
     /* 事件注册也放在这里，界面文件只负责创建控件 */
     lv_obj_add_event_cb(s_slider, lock_screen_slider_released_cb, LV_EVENT_RELEASED, NULL);
@@ -334,5 +383,6 @@ void lock_screen_event_deinit(void)
     s_weather_temp = NULL;
     s_weather_city = NULL;
     s_weather_desc = NULL;
+    s_lock_city_id[0] = '\0';
     s_unlocked = true;   /* 锁屏已销毁，屏蔽残留的回调 */
 }

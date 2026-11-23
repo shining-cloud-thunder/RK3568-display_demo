@@ -1,0 +1,31 @@
+{
+  "latitude": 23.163443,
+  "longitude": 113.27749,
+  "generationtime_ms": 0.197887420654297,
+  "utc_offset_seconds": 28800,
+  "timezone": "Asia/Shanghai",
+  "timezone_abbreviation": "GMT+8",
+  "elevation": 16,
+  "current_units": {
+    "time": "iso8601",
+    "interval": "seconds",
+    "temperature_2m": "°C",
+    "weather_code": "wmo code",
+    "apparent_temperature": "°C",
+    "relative_humidity_2m": "%",
+    "wind_speed_10m": "km/h",
+    "precipitation": "mm",
+    "is_day": ""
+  },
+  "current": {
+    "time": "2026-11-23T20:30",
+    "interval": 900,
+    "temperature_2m": 22.2,
+    "weather_code": 1,
+    "apparent_temperature": 24.7,
+    "relative_humidity_2m": 87,
+    "wind_speed_10m": 8.7,
+    "precipitation": 0,
+    "is_day": 0
+  }
+}

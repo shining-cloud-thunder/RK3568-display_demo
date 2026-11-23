@@ -310,6 +310,7 @@ static void build_list(void)
 /* 占位：真正的点击回调在下面定义，这里用前向声明避免顺序问题 */
 static void province_clicked_cb(lv_event_t *e);
 static void city_clicked_cb(lv_event_t *e);
+static void update_lock_city_ui(void);
 
 static void attach_row_events(void)
 {
@@ -348,9 +349,32 @@ static void city_clicked_cb(lv_event_t *e)
     lv_label_set_text(s_ui.city, city->name);
     lv_label_set_text(s_ui.desc, "加载中…");
     weather_service_select_city(city->id, city->latitude, city->longitude);
+
+    /* 浏览别的城市只会让开关变灰，不会改掉已锁定的锁屏城市 */
+    update_lock_city_ui();
 }
 
-/* ------------------------------ 面包屑 / 开关 / 销毁 ------------------------------ */
+/* ------------------------------ 面包屑 / 锁屏城市 / 销毁 ------------------------------ */
+
+/* 锁屏城市标签 + 开关状态：只有“当前查看城市就是锁屏城市”时才点亮 */
+static void update_lock_city_ui(void)
+{
+    weather_location_t page;
+    weather_location_t lock;
+    weather_service_page_get_location(&page);
+    weather_service_lock_get_location(&lock);
+
+    char buf[64];
+    snprintf(buf, sizeof(buf), "锁屏·%s", weather_service_city_display(lock.name));
+    lv_label_set_text(s_ui.follow_label, buf);
+
+    int on = weather_service_get_lock_pinned() && (strcmp(page.name, lock.name) == 0);
+    if(on) {
+        lv_obj_add_state(s_ui.follow_switch, LV_STATE_CHECKED);
+    } else {
+        lv_obj_clear_state(s_ui.follow_switch, LV_STATE_CHECKED);
+    }
+}
 
 static void crumb_clicked_cb(lv_event_t *e)
 {
@@ -364,11 +388,17 @@ static void crumb_clicked_cb(lv_event_t *e)
     }
 }
 
-static void lock_follow_cb(lv_event_t *e)
+static void lock_pin_cb(lv_event_t *e)
 {
     lv_obj_t *sw = lv_event_get_target(e);
-    int follow = lv_obj_has_state(sw, LV_STATE_CHECKED) ? 1 : 0;
-    weather_service_set_lock_follow(follow);
+
+    if(lv_obj_has_state(sw, LV_STATE_CHECKED)) {
+        weather_service_set_lock_pinned(1);   /* 锁定当前城市 */
+    } else {
+        weather_service_set_lock_pinned(0);   /* 取消锁定，回落从化 */
+    }
+
+    update_lock_city_ui();
 }
 
 static void back_btn_cb(lv_event_t *e)
@@ -422,10 +452,8 @@ void weather_page_event_init(const weather_page_ui_t *ui)
         s_province = weather_province_by_id(city->province_id);
     }
 
-    if(weather_service_get_lock_follow()) {
-        lv_obj_add_state(s_ui.follow_switch, LV_STATE_CHECKED);
-    }
-    lv_obj_add_event_cb(s_ui.follow_switch, lock_follow_cb, LV_EVENT_VALUE_CHANGED, NULL);
+    lv_obj_add_event_cb(s_ui.follow_switch, lock_pin_cb, LV_EVENT_VALUE_CHANGED, NULL);
+    update_lock_city_ui();
     lv_obj_add_event_cb(s_ui.crumb_btn, crumb_clicked_cb, LV_EVENT_CLICKED, NULL);
     lv_obj_add_event_cb(s_ui.city_list, list_scroll_cb, LV_EVENT_SCROLL, NULL);
     lv_obj_add_event_cb(s_ui.back_btn, back_btn_cb, LV_EVENT_CLICKED, s_ui.screen);

@@ -31,8 +31,15 @@ void lock_screen_event_init(lv_obj_t *slider, lv_obj_t *hint_label,
 
 /**
  * 更新锁屏天气卡片（由天气服务或 main 的后台刷新回调调用）。
+ * 数据所属城市与当前锁屏城市不一致时会被忽略。
  */
 void lock_screen_weather_update(const weather_info_t *info);
+
+/**
+ * 按当前锁屏城市同步卡片：城市名直接取自锁屏位置（不依赖网络），
+ * 没有对应数据时显示占位符。由 main 的定时器和锁屏初始化调用。
+ */
+void lock_screen_weather_sync_location(void);
 
 /**
  * 锁屏销毁时调用：停掉时间刷新定时器并清空控件指针，

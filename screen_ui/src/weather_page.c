@@ -5,7 +5,7 @@
  * 本文件只负责创建控件；城市数据、刷新定时器、点击逻辑都在 weather_page_event.c。
  *
  * 布局（1024x600）：
- *   0   ~ 72   顶部同色标题条（返回 + Weather + 锁屏跟随开关）
+ *   0   ~ 72   顶部同色标题条（返回 + Weather）
  *   88  ~ 584  左侧城市列表 248 宽；右侧 728 宽
  */
 
@@ -31,7 +31,9 @@ static lv_obj_t *create_metric(lv_obj_t *parent, const char *name, lv_obj_t **va
     lv_obj_set_style_bg_color(card, lv_color_hex(CARD_BG), 0);
     lv_obj_set_style_bg_opa(card, LV_OPA_COVER, 0);
     lv_obj_set_style_radius(card, 18, 0);
+    // 内边距：22px
     lv_obj_set_style_pad_all(card, 22, 0);
+    // 垂直居中对齐
     lv_obj_set_flex_flow(card, LV_FLEX_FLOW_COLUMN);
     lv_obj_set_flex_align(card, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
 
@@ -213,11 +215,14 @@ lv_obj_t *weather_page_create(const app_def_t *app)
     lv_obj_set_style_text_font(desc, &SourceHanSansCN_Medium_24, 0);
     lv_obj_set_style_text_color(desc, lv_color_hex(SUB_TEXT), 0);
 
-    /* 锁屏跟随开关：放在右侧当前天气框的右上角 */
+    /* 锁屏城市锁定开关：放在右侧当前天气框的右上角 */
     lv_obj_t *follow_label = lv_label_create(detail);
-    lv_label_set_text(follow_label, "锁屏显示");
+    lv_label_set_text(follow_label, "锁屏·从化");
     lv_obj_set_style_text_font(follow_label, &SourceHanSansCN_Medium_14, 0);
     lv_obj_set_style_text_color(follow_label, lv_color_hex(0xb0b6bd), 0);
+    /* 固定宽度并右对齐：城市名长短不一也不会挤到开关或越界 */
+    lv_obj_set_width(follow_label, 240);
+    lv_obj_set_style_text_align(follow_label, LV_TEXT_ALIGN_RIGHT, 0);
     lv_obj_align(follow_label, LV_ALIGN_TOP_RIGHT, -66, 20);
 
     lv_obj_t *follow_switch = lv_switch_create(detail);
@@ -264,6 +269,7 @@ lv_obj_t *weather_page_create(const app_def_t *app)
     ui.city_list = list;
     ui.back_btn = back;
     ui.follow_switch = follow_switch;
+    ui.follow_label = follow_label;
     ui.crumb_btn = crumb;
     ui.crumb_label = crumb_label;
     ui.index_box = index_box;

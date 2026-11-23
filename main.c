@@ -18,6 +18,9 @@ static void weather_refresh_cb(lv_timer_t *t)
 {
     (void)t;
 
+    /* 城市名不依赖网络：锁屏城市一变就同步到卡片 */
+    lock_screen_weather_sync_location();
+
     weather_info_t info;
     if(weather_service_poll(&info)) {
         lock_screen_weather_update(&info);
@@ -67,11 +70,13 @@ int main(void)
     lv_indev_set_cursor(mouse_indev, cursor_obj);             /*Connect the image  object to the driver*/
 
 
+    /* 先读上次保存的城市/锁定状态，锁屏创建时城市名就能直接用 */
+    weather_service_load_location();
+
     /*显示划屏解锁界面，解锁成功后进入主页面*/
     lock_screen_show(home_screen_show);
 
     /* 启动时拉取一次天气；位置优先用上次保存的城市 */
-    weather_service_load_location();
     weather_info_t weather;
     if(weather_service_fetch(&weather)) {
         lock_screen_weather_update(&weather);

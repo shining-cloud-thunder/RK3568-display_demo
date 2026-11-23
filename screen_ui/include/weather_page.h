@@ -37,6 +37,7 @@ typedef struct {
     lv_obj_t *city_list;
     lv_obj_t *back_btn;
     lv_obj_t *follow_switch;
+    lv_obj_t *follow_label;
     lv_obj_t *crumb_btn;
     lv_obj_t *crumb_label;
     lv_obj_t *index_box;
