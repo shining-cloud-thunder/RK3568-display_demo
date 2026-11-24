@@ -76,14 +76,12 @@ int main(void)
     /*显示划屏解锁界面，解锁成功后进入主页面*/
     lock_screen_show(home_screen_show);
 
-    /* 启动时拉取一次天气；位置优先用上次保存的城市 */
-    weather_info_t weather;
-    if(weather_service_fetch(&weather)) {
-        lock_screen_weather_update(&weather);
-    }
-
-    /* 之后每 60 秒后台刷新一次，网络请求不阻塞界面 */
+    /*
+     * 首次天气交给后台线程，避免网络慢时阻塞第一帧。
+     * request_refresh 会让后台线程立刻醒来执行一次。
+     */
     weather_service_start_periodic(WEATHER_REFRESH_SEC);
+    weather_service_request_refresh();
     lv_timer_create(weather_refresh_cb, 500, NULL);
 
     /*Handle LitlevGL tasks (tickless mode)*/
