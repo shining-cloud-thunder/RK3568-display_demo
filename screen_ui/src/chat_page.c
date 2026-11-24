@@ -158,8 +158,8 @@ static void create_left(lv_obj_t *scr, chat_page_ui_t *ui)
     lv_obj_set_flex_align(tabs, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
     lv_obj_set_style_pad_column(tabs, 8, 0);
 
-    ui->tab_mine = make_button(tabs, "我的房间", 124, 40, FIELD_BG, &SourceHanSansCN_Medium_14);
-    ui->tab_public = make_button(tabs, "公开房间", 124, 40, FIELD_BG, &SourceHanSansCN_Medium_14);
+    ui->tab_private = make_button(tabs, "私聊", 124, 40, FIELD_BG, &SourceHanSansCN_Medium_14);
+    ui->tab_group = make_button(tabs, "群聊", 124, 40, FIELD_BG, &SourceHanSansCN_Medium_14);
 
     lv_obj_t *list = lv_obj_create(left);
     lv_obj_remove_style_all(list);
@@ -186,7 +186,7 @@ static void create_left(lv_obj_t *scr, chat_page_ui_t *ui)
     lv_obj_t *refresh = make_button(bottom, LV_SYMBOL_REFRESH, 44, 44, FIELD_BG,
                                     &lv_font_montserrat_24);
 
-    ui->create_btn = make_button(bottom, "创建房间", 204, 44, FIELD_BG, &SourceHanSansCN_Medium_14);
+    ui->create_btn = make_button(bottom, "新建会话", 204, 44, FIELD_BG, &SourceHanSansCN_Medium_14);
     ui->refresh_btn = refresh;
 }
 
@@ -385,7 +385,7 @@ static void create_member_overlay(lv_obj_t *scr, chat_page_ui_t *ui)
     ui->member_list = list;
 }
 
-/* ------------------------------ 创建房间层 ------------------------------ */
+/* ------------------------------ 新建会话层 ------------------------------ */
 
 static void create_create_overlay(lv_obj_t *scr, chat_page_ui_t *ui)
 {
@@ -394,7 +394,7 @@ static void create_create_overlay(lv_obj_t *scr, chat_page_ui_t *ui)
 
     lv_obj_t *card = lv_obj_create(overlay);
     lv_obj_remove_style_all(card);
-    lv_obj_set_size(card, 560, 280);
+    lv_obj_set_size(card, 560, 344);
     lv_obj_align(card, LV_ALIGN_TOP_MID, 0, 8);
     lv_obj_set_style_bg_color(card, lv_color_hex(CARD_BG), 0);
     lv_obj_set_style_bg_opa(card, LV_OPA_COVER, 0);
@@ -405,11 +405,9 @@ static void create_create_overlay(lv_obj_t *scr, chat_page_ui_t *ui)
     lv_obj_set_flex_flow(card, LV_FLEX_FLOW_COLUMN);
     lv_obj_set_flex_align(card, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
 
-    make_label(card, "新房间", &SourceHanSansCN_Medium_24, 0xffffff);
+    make_label(card, "新建会话", &SourceHanSansCN_Medium_24, 0xffffff);
 
-    ui->create_input = make_textarea(card, "房间名", 520, 48);
-    lv_textarea_set_max_length(ui->create_input, 63);
-
+    /* 会话类型：私聊 / 群聊 */
     lv_obj_t *row = lv_obj_create(card);
     lv_obj_remove_style_all(row);
     lv_obj_set_size(row, 520, 40);
@@ -418,8 +416,24 @@ static void create_create_overlay(lv_obj_t *scr, chat_page_ui_t *ui)
     lv_obj_set_flex_align(row, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
     lv_obj_set_style_pad_column(row, 10, 0);
 
-    ui->create_public_btn = make_button(row, "公开", 255, 40, 0x26c6da, &SourceHanSansCN_Medium_14);
-    ui->create_private_btn = make_button(row, "私有", 255, 40, FIELD_BG, &SourceHanSansCN_Medium_14);
+    ui->create_private_btn = make_button(row, "私聊", 255, 40, FIELD_BG, &SourceHanSansCN_Medium_14);
+    ui->create_group_btn = make_button(row, "群聊", 255, 40, 0x26c6da, &SourceHanSansCN_Medium_14);
+
+    /* 群聊：房间名 */
+    ui->create_input = make_textarea(card, "群聊名称", 520, 48);
+    lv_textarea_set_max_length(ui->create_input, 63);
+
+    /* 私聊：选择聊天对象 */
+    lv_obj_t *peers = lv_obj_create(card);
+    lv_obj_remove_style_all(peers);
+    lv_obj_set_size(peers, 520, 148);
+    lv_obj_set_style_pad_all(peers, 0, 0);
+    lv_obj_set_style_pad_row(peers, 6, 0);
+    lv_obj_set_flex_flow(peers, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_flex_align(peers, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
+    lv_obj_set_scroll_dir(peers, LV_DIR_VER);
+    lv_obj_add_flag(peers, LV_OBJ_FLAG_HIDDEN);
+    ui->create_peer_list = peers;
 
     ui->create_status = make_label(card, "", &SourceHanSansCN_Medium_16, MUTED);
     lv_obj_set_width(ui->create_status, 520);

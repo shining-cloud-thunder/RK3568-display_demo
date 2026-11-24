@@ -27,8 +27,8 @@ typedef struct {
     lv_obj_t *status_label;
     lv_obj_t *nick_label;
 
-    lv_obj_t *tab_mine;
-    lv_obj_t *tab_public;
+    lv_obj_t *tab_private;
+    lv_obj_t *tab_group;
     lv_obj_t *room_list;
     lv_obj_t *refresh_btn;
     lv_obj_t *create_btn;
@@ -61,8 +61,9 @@ typedef struct {
 
     lv_obj_t *create_overlay;
     lv_obj_t *create_input;
-    lv_obj_t *create_public_btn;
+    lv_obj_t *create_group_btn;
     lv_obj_t *create_private_btn;
+    lv_obj_t *create_peer_list;
     lv_obj_t *create_status;
     lv_obj_t *create_submit;
     lv_obj_t *create_cancel;

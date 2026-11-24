@@ -26,6 +26,7 @@ extern "C" {
 #define CHAT_MAX_MSGS    40
 #define CHAT_MAX_MEMBERS 24
 #define CHAT_MAX_USERS   50
+#define CHAT_MAX_CONVS   30
 
 /* 当前消息视图：群聊 / 私聊 */
 #define CHAT_MODE_GROUP   0
@@ -71,6 +72,15 @@ typedef struct {
     char               nickname[CHAT_NICKNAME_MAX];
 } chat_user_t;
 
+/* 一条 1 对 1 私聊会话（左栏“私聊”标签用） */
+typedef struct {
+    unsigned long long id;                 /* 对方用户 id */
+    char               username[CHAT_USERNAME_MAX];
+    char               nickname[CHAT_NICKNAME_MAX];
+    char               last_time[CHAT_TIME_MAX];
+    char               last_text[CHAT_TEXT_MAX];
+} chat_conv_t;
+
 /* UI 读到的完整状态快照 */
 typedef struct {
     chat_net_state_t   net;
@@ -99,6 +109,9 @@ typedef struct {
 
     unsigned           user_count;
     chat_user_t        users[CHAT_MAX_USERS];
+
+    unsigned           conv_count;
+    chat_conv_t        convs[CHAT_MAX_CONVS];
 } chat_snapshot_t;
 
 /** 启动工作线程（幂等，页面打开前调用一次即可）。 */
@@ -151,6 +164,9 @@ void chat_service_refresh_members(void);
 
 /** 拉取全量账户列表（服务端仅允许该房间群主/管理员调用）。 */
 void chat_service_request_users(unsigned long long room_id);
+
+/** 拉取最近私聊会话列表（服务端 PMCONVS 命令）。 */
+void chat_service_request_convs(void);
 
 /** UI 每 2 秒调用一次：已登录且有房间时拉一次历史。 */
 void chat_service_poll(void);

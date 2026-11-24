@@ -312,6 +312,7 @@ int cr_msg_send_room(db, room_id, sender_id, msg_type, content, uint64_t *out_id
 int cr_msg_send_private(db, sender_id, receiver_id, msg_type, content, uint64_t *out_id);
 int cr_msg_list_room(db, room_id, viewer_id, before_id, limit, out, cap, int *count);
 int cr_msg_list_private(db, self_id, peer_id, before_id, limit, out, cap, int *count);
+int cr_msg_list_private_convs(db, self_id, limit, out, cap, int *count);  /* 最近私聊会话，按最后消息倒序 */
 int cr_msg_recall(db, msg_id, operator_id);
 ```
 
@@ -319,6 +320,7 @@ int cr_msg_recall(db, msg_id, operator_id);
 - 私聊：`room_id = 0`，`receiver_id` 为对方；不允许发给自己，接收方必须存在。
 - 历史：默认返回最新一页，**按时间升序（旧 → 新）**；`before_id` 传上一页最小 id 即可继续往前翻。
 - 撤回：`is_deleted = 1` 软删除，历史与列表自动过滤。发送者本人可撤回；群内管理员/群主可撤回任意消息；私聊只有本人可撤回。
+- 私聊会话列表：按最后一条消息时间倒序，返回对方 id / 用户名 / 昵称 / 最后消息；单页建议最多 50 条。
 
 消息类型：`CR_MSG_TEXT(0)` / `CR_MSG_IMAGE(1)` / `CR_MSG_FILE(2)` / `CR_MSG_SYSTEM(3)`。
 
@@ -396,6 +398,7 @@ int cr_msg_recall(db, msg_id, operator_id);
 | `MEMBERS` | `cr_room_member_list` |
 | `SAY` / `HIST` | `cr_msg_send_room` / `cr_msg_list_room` |
 | `PM` / `PMHIST` | `cr_msg_send_private` / `cr_msg_list_private` |
+| `PMCONVS` | `cr_msg_list_private_convs` |
 | `RECALL` | `cr_msg_recall` |
 
 > `USERS` 的权限判断不在 `cr_user_list_all` 里：TCP 层要先调用 `cr_room_member_role`，

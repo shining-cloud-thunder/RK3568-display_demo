@@ -63,6 +63,7 @@ typedef enum {
     CMD_POLL,
     CMD_MEMBERS,
     CMD_USERS,
+    CMD_CONVS,
     CMD_REFRESH_ROOMS
 } chat_cmd_type_t;
 
@@ -113,6 +114,8 @@ static chat_member_t s_tmp_members[CHAT_MAX_MEMBERS];
 static unsigned      s_tmp_member_count;
 static chat_user_t   s_tmp_users[CHAT_MAX_USERS];
 static unsigned      s_tmp_user_count;
+static chat_conv_t   s_tmp_convs[CHAT_MAX_CONVS];
+static unsigned      s_tmp_conv_count;
 static unsigned      s_poll_ticks;
 
 /* 接收缓冲：一次 recv 可能读到多行 */
@@ -433,6 +436,7 @@ static void io_failed(const char *why)
     s_snap.msg_count = 0;
     s_snap.member_count = 0;
     s_snap.user_count = 0;
+    s_snap.conv_count = 0;
     set_error_locked(why);
     s_retry_at_ms = now_ms() + RECONNECT_DELAY_MS;
     UNLOCK();
@@ -455,6 +459,7 @@ static void clear_session_locked(void)
     s_snap.msg_count = 0;
     s_snap.member_count = 0;
     s_snap.user_count = 0;
+    s_snap.conv_count = 0;
 }
 
 /* ------------------------------ 命令实现 ------------------------------ */
@@ -463,6 +468,44 @@ static void do_fetch_hist(unsigned long long room_id);
 static void do_fetch_private_hist(unsigned long long peer_id);
 static void do_fetch_members(unsigned long long room_id);
 static void do_refresh_rooms(void);
+static void do_fetch_convs(void);
+
+/* 本地私聊会话：打开/收到消息时先乐观插入，服务端 PMCONVS 返回后再以服务端为准 */
+static void conv_touch_locked(unsigned long long id, const char *username,
+                              const char *nickname, const char *time, const char *text)
+{
+    if(id == 0) {
+        return;
+    }
+
+    unsigned i;
+    for(i = 0; i < s_snap.conv_count; i++) {
+        if(s_snap.convs[i].id == id) {
+            break;
+        }
+    }
+    if(i == s_snap.conv_count) {
+        if(s_snap.conv_count >= CHAT_MAX_CONVS) {
+            return;
+        }
+        memset(&s_snap.convs[i], 0, sizeof(s_snap.convs[i]));
+        s_snap.conv_count++;
+    }
+
+    chat_conv_t *c = &s_snap.convs[i];
+    if(username != NULL && username[0] != '\0') {
+        snprintf(c->username, sizeof(c->username), "%s", username);
+    }
+    if(nickname != NULL && nickname[0] != '\0') {
+        snprintf(c->nickname, sizeof(c->nickname), "%s", nickname);
+    }
+    if(time != NULL) {
+        snprintf(c->last_time, sizeof(c->last_time), "%s", time);
+    }
+    if(text != NULL) {
+        snprintf(c->last_text, sizeof(c->last_text), "%s", text);
+    }
+}
 
 static void do_login(const char *user, const char *pass)
 {
@@ -509,6 +552,7 @@ static void do_login(const char *user, const char *pass)
     UNLOCK();
 
     do_refresh_rooms();
+    do_fetch_convs();
 }
 
 static void do_register(const char *user, const char *pass, const char *nick)
@@ -807,6 +851,10 @@ static void do_fetch_private_hist(unsigned long long peer_id)
        !msgs_equal(s_snap.msgs, s_snap.msg_count, s_tmp_msgs, s_tmp_msg_count)) {
         memcpy(s_snap.msgs, s_tmp_msgs, sizeof(chat_msg_t) * s_tmp_msg_count);
         s_snap.msg_count = s_tmp_msg_count;
+        if(s_tmp_msg_count > 0) {
+            const chat_msg_t *last = &s_tmp_msgs[s_tmp_msg_count - 1];
+            conv_touch_locked(peer_id, NULL, NULL, last->time, last->content);
+        }
         bump_locked();
     }
     UNLOCK();
@@ -966,6 +1014,88 @@ static void do_fetch_users(unsigned long long room_id)
     UNLOCK();
 }
 
+/* 私聊会话列表：PMCONVS 返回“我和谁聊过 + 最后一条消息” */
+static void conv_line_cb(const char *line, void *ctx)
+{
+    (void)ctx;
+
+    if(strncmp(line, "CONV ", 5) != 0) {
+        return;
+    }
+    if(s_tmp_conv_count >= CHAT_MAX_CONVS) {
+        return;
+    }
+
+    unsigned long long id = 0;
+    char user[CHAT_USERNAME_MAX] = "";
+    char nick[CHAT_NICKNAME_MAX] = "";
+    char when[CHAT_TIME_MAX] = "";
+    char text[CHAT_TEXT_MAX] = "";
+    int  n = sscanf(line, "CONV %llu %31s %31s %31s %511[^\n]",
+                    &id, user, nick, when, text);
+    if(n < 4) {
+        return;
+    }
+
+    chat_conv_t *c = &s_tmp_convs[s_tmp_conv_count];
+    memset(c, 0, sizeof(*c));
+    c->id = id;
+    snprintf(c->username, sizeof(c->username), "%s", user);
+    snprintf(c->nickname, sizeof(c->nickname), "%s", nick);
+    snprintf(c->last_time, sizeof(c->last_time), "%s", when);
+    snprintf(c->last_text, sizeof(c->last_text), "%s", text);
+    s_tmp_conv_count++;
+}
+
+static int convs_equal(const chat_conv_t *a, unsigned an, const chat_conv_t *b, unsigned bn)
+{
+    if(an != bn) {
+        return 0;
+    }
+    for(unsigned i = 0; i < an; i++) {
+        if(a[i].id != b[i].id ||
+           strcmp(a[i].username, b[i].username) != 0 ||
+           strcmp(a[i].nickname, b[i].nickname) != 0 ||
+           strcmp(a[i].last_time, b[i].last_time) != 0 ||
+           strcmp(a[i].last_text, b[i].last_text) != 0) {
+            return 0;
+        }
+    }
+    return 1;
+}
+
+static void do_fetch_convs(void)
+{
+    char first[192];
+
+    if(!worker_connected() || !s_snap.logged_in) {
+        return;
+    }
+
+    s_tmp_conv_count = 0;
+
+    if(conn_send_line("PMCONVS 30") < 0) {
+        io_failed("发送请求失败");
+        return;
+    }
+    if(conn_read_reply(conv_line_cb, NULL, first, sizeof(first)) != 0) {
+        io_failed("服务器无响应");
+        return;
+    }
+    if(!reply_ok(first)) {
+        /* 老服务端可能还没有 PMCONVS；保留本地会话列表，不弹错误 */
+        return;
+    }
+
+    LOCK();
+    if(!convs_equal(s_snap.convs, s_snap.conv_count, s_tmp_convs, s_tmp_conv_count)) {
+        memcpy(s_snap.convs, s_tmp_convs, sizeof(chat_conv_t) * s_tmp_conv_count);
+        s_snap.conv_count = s_tmp_conv_count;
+        bump_locked();
+    }
+    UNLOCK();
+}
+
 /* 邀请成员：服务端按用户名查找用户并写入 room_members */
 static void do_invite_member(unsigned long long room_id, const char *username)
 {
@@ -1053,6 +1183,7 @@ static void do_open_private(unsigned long long user_id, const char *nickname)
     snprintf(s_snap.peer_name, sizeof(s_snap.peer_name), "%s", nickname != NULL ? nickname : "");
     s_snap.msg_count = 0;
     s_snap.error[0] = '\0';
+    conv_touch_locked(user_id, NULL, nickname, NULL, NULL);
     bump_locked();
     UNLOCK();
 
@@ -1254,34 +1385,25 @@ static void do_poll(void)
     peer = s_snap.peer_id;
     UNLOCK();
 
+    s_poll_ticks++;
+
     if(mode == CHAT_MODE_PRIVATE) {
         if(peer != 0) {
             do_fetch_private_hist(peer);
         }
+    } else if(room != 0) {
+        do_fetch_hist(room);
 
-        /* 私聊时也定期刷新房间列表，被邀请进新房间能及时看到 */
-        s_poll_ticks++;
-        if(s_poll_ticks % 15 == 0) {
-            do_refresh_rooms();
+        /* 成员变化不频繁，20 秒顺带刷新一次 */
+        if(s_poll_ticks % 10 == 0) {
+            do_fetch_members(room);
         }
-        return;
     }
 
-    if(room == 0) {
-        return;
-    }
-
-    do_fetch_hist(room);
-
-    s_poll_ticks++;
-
-    /* 成员变化不频繁，20 秒顺带刷新一次 */
-    if(s_poll_ticks % 10 == 0) {
-        do_fetch_members(room);
-    }
-    /* 房间列表 30 秒刷新一次，能看到别人新建的房间 */
+    /* 房间列表、私聊会话都 30 秒刷新一次 */
     if(s_poll_ticks % 15 == 0) {
         do_refresh_rooms();
+        do_fetch_convs();
     }
 }
 
@@ -1367,6 +1489,9 @@ static void dispatch(const chat_cmd_t *cmd)
         do_fetch_users(room);
         break;
     }
+    case CMD_CONVS:
+        do_fetch_convs();
+        break;
     case CMD_REFRESH_ROOMS:
         do_refresh_rooms();
         break;
@@ -1699,6 +1824,15 @@ void chat_service_request_users(unsigned long long room_id)
     memset(&cmd, 0, sizeof(cmd));
     cmd.type = CMD_USERS;
     cmd.room_id = room_id;
+    post(&cmd);
+}
+
+void chat_service_request_convs(void)
+{
+    chat_cmd_t cmd;
+
+    memset(&cmd, 0, sizeof(cmd));
+    cmd.type = CMD_CONVS;
     post(&cmd);
 }
 
