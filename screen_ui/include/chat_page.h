@@ -41,6 +41,7 @@ typedef struct {
     lv_obj_t *compose_btn;
 
     lv_obj_t *login_overlay;
+    lv_obj_t *login_card;
     lv_obj_t *login_title;
     lv_obj_t *login_user;
     lv_obj_t *login_pass;

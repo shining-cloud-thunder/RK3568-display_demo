@@ -193,9 +193,21 @@ static void set_login_status(const char *text, int is_error)
         return;
     }
 
+    int has_text = (text != NULL && text[0] != '\0');
+
     lv_label_set_text(s_ui.login_status, text != NULL ? text : "");
     lv_obj_set_style_text_color(s_ui.login_status,
                                 lv_color_hex(is_error ? 0xe74c3c : MUTED), 0);
+
+    /* 空提示不占高度，避免输入框和按钮之间多出一行空白 */
+    if(has_text) {
+        lv_obj_clear_flag(s_ui.login_status, LV_OBJ_FLAG_HIDDEN);
+    } else {
+        lv_obj_add_flag(s_ui.login_status, LV_OBJ_FLAG_HIDDEN);
+    }
+    if(s_ui.login_card != NULL) {
+        lv_obj_update_layout(s_ui.login_card);
+    }
 }
 
 static void update_login_mode(void)
@@ -210,6 +222,10 @@ static void update_login_mode(void)
         set_button_text(s_ui.login_submit, "登录");
         set_button_text(s_ui.login_switch, "新用户注册");
         lv_obj_add_flag(s_ui.login_nick, LV_OBJ_FLAG_HIDDEN);
+    }
+    /* 卡片高度是 SIZE_CONTENT，切换模式后立即重排，避免底部残留空白 */
+    if(s_ui.login_overlay != NULL) {
+        lv_obj_update_layout(s_ui.login_overlay);
     }
     set_login_status("", 0);
 }

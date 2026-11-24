@@ -252,7 +252,8 @@ static void create_login_overlay(lv_obj_t *scr, chat_page_ui_t *ui)
 
     lv_obj_t *card = lv_obj_create(overlay);
     lv_obj_remove_style_all(card);
-    lv_obj_set_size(card, 440, 336);
+    /* 高度随内容自适应：注册模式多一个昵称框，登录模式自动收窄 */
+    lv_obj_set_size(card, 440, LV_SIZE_CONTENT);
     lv_obj_align(card, LV_ALIGN_TOP_MID, 0, 8);
     lv_obj_set_style_bg_color(card, lv_color_hex(CARD_BG), 0);
     lv_obj_set_style_bg_opa(card, LV_OPA_COVER, 0);
@@ -280,6 +281,8 @@ static void create_login_overlay(lv_obj_t *scr, chat_page_ui_t *ui)
     lv_obj_set_width(ui->login_status, 400);
     lv_obj_set_height(ui->login_status, 26);
     lv_label_set_long_mode(ui->login_status, LV_LABEL_LONG_DOT);
+    /* 没有提示文字时不占布局高度，按钮紧跟在输入框下方 */
+    lv_obj_add_flag(ui->login_status, LV_OBJ_FLAG_HIDDEN);
 
     lv_obj_t *row = lv_obj_create(card);
     lv_obj_remove_style_all(row);
@@ -293,6 +296,7 @@ static void create_login_overlay(lv_obj_t *scr, chat_page_ui_t *ui)
     ui->login_switch = make_button(row, "新用户注册", 195, 44, FIELD_BG, &SourceHanSansCN_Medium_14);
 
     ui->login_overlay = overlay;
+    ui->login_card = card;
 }
 
 /* ------------------------------ 发送层 ------------------------------ */
