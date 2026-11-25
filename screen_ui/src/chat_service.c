@@ -63,6 +63,7 @@ typedef enum {
     CMD_POLL,
     CMD_MEMBERS,
     CMD_USERS,
+    CMD_DIRECTORY,
     CMD_CONVS,
     CMD_REFRESH_ROOMS
 } chat_cmd_type_t;
@@ -114,6 +115,8 @@ static chat_member_t s_tmp_members[CHAT_MAX_MEMBERS];
 static unsigned      s_tmp_member_count;
 static chat_user_t   s_tmp_users[CHAT_MAX_USERS];
 static unsigned      s_tmp_user_count;
+static chat_user_t   s_tmp_dir[CHAT_MAX_DIRECTORY];
+static unsigned      s_tmp_dir_count;
 static chat_conv_t   s_tmp_convs[CHAT_MAX_CONVS];
 static unsigned      s_tmp_conv_count;
 static unsigned      s_poll_ticks;
@@ -437,6 +440,7 @@ static void io_failed(const char *why)
     s_snap.member_count = 0;
     s_snap.user_count = 0;
     s_snap.conv_count = 0;
+    s_snap.dir_count = 0;
     set_error_locked(why);
     s_retry_at_ms = now_ms() + RECONNECT_DELAY_MS;
     UNLOCK();
@@ -460,6 +464,7 @@ static void clear_session_locked(void)
     s_snap.member_count = 0;
     s_snap.user_count = 0;
     s_snap.conv_count = 0;
+    s_snap.dir_count = 0;
 }
 
 /* ------------------------------ 命令实现 ------------------------------ */
@@ -1014,6 +1019,122 @@ static void do_fetch_users(unsigned long long room_id)
     UNLOCK();
 }
 
+/*
+ * 可选联系人目录：对所有登录用户展示“其他用户”，不跟群主权限绑定。
+ * 服务端 USERS 已对所有登录用户开放且房间参数可选，优先直接拿全量账户；
+ * 老服务端拒绝时再回退为逐个拉已知房间的 MEMBERS 汇总去重。
+ */
+static int dir_contains(const chat_user_t *arr, unsigned n, unsigned long long id)
+{
+    for(unsigned i = 0; i < n; i++) {
+        if(arr[i].id == id) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+static int dir_equal(const chat_user_t *a, unsigned an, const chat_user_t *b, unsigned bn)
+{
+    if(an != bn) {
+        return 0;
+    }
+    for(unsigned i = 0; i < an; i++) {
+        if(a[i].id != b[i].id ||
+           strcmp(a[i].username, b[i].username) != 0 ||
+           strcmp(a[i].nickname, b[i].nickname) != 0) {
+            return 0;
+        }
+    }
+    return 1;
+}
+
+static void dir_store(const chat_user_t *list, unsigned n)
+{
+    LOCK();
+    if(!dir_equal(s_snap.dir_users, s_snap.dir_count, list, n)) {
+        memcpy(s_snap.dir_users, list, sizeof(chat_user_t) * n);
+        s_snap.dir_count = n;
+        bump_locked();
+    }
+    UNLOCK();
+}
+
+static void do_fetch_directory(void)
+{
+    unsigned long long rooms[CHAT_MAX_ROOMS];
+    unsigned room_n = 0;
+    unsigned long long my_id = 0;
+
+    if(!worker_connected() || !s_snap.logged_in) {
+        return;
+    }
+
+    LOCK();
+    my_id = s_snap.my_id;
+    for(unsigned i = 0; i < s_snap.room_count && room_n < CHAT_MAX_ROOMS; i++) {
+        rooms[room_n++] = s_snap.rooms[i].id;
+    }
+    UNLOCK();
+
+    s_tmp_dir_count = 0;
+
+    /* 优先 USERS：不传房间 id，任何登录用户都能拿到全量账户（含从未进过房间的用户） */
+    {
+        char first[192];
+
+        s_tmp_user_count = 0;
+        if(conn_send_line("USERS") < 0) {
+            io_failed("发送请求失败");
+            return;
+        }
+        if(conn_read_reply(user_line_cb, NULL, first, sizeof(first)) != 0) {
+            io_failed("服务器无响应");
+            return;
+        }
+        if(reply_ok(first)) {
+            for(unsigned i = 0; i < s_tmp_user_count && s_tmp_dir_count < CHAT_MAX_DIRECTORY; i++) {
+                if(s_tmp_users[i].id != my_id) {
+                    s_tmp_dir[s_tmp_dir_count++] = s_tmp_users[i];
+                }
+            }
+            dir_store(s_tmp_dir, s_tmp_dir_count);
+            return;
+        }
+    }
+
+    /* 回退：汇总所有已知房间（公开房间 + 我加入的房间）的成员 */
+    for(unsigned r = 0; r < room_n; r++) {
+        char first[192];
+
+        s_tmp_member_count = 0;
+        if(conn_send_line("MEMBERS %llu", rooms[r]) < 0) {
+            io_failed("发送请求失败");
+            return;
+        }
+        if(conn_read_reply(member_line_cb, NULL, first, sizeof(first)) != 0) {
+            io_failed("服务器无响应");
+            return;
+        }
+        if(!reply_ok(first)) {
+            continue;  /* 单个房间失败不影响其它房间 */
+        }
+
+        for(unsigned i = 0; i < s_tmp_member_count && s_tmp_dir_count < CHAT_MAX_DIRECTORY; i++) {
+            const chat_member_t *m = &s_tmp_members[i];
+            if(m->id == my_id || dir_contains(s_tmp_dir, s_tmp_dir_count, m->id)) {
+                continue;
+            }
+            chat_user_t *u = &s_tmp_dir[s_tmp_dir_count++];
+            u->id = m->id;
+            snprintf(u->username, sizeof(u->username), "%s", m->username);
+            snprintf(u->nickname, sizeof(u->nickname), "%s", m->nickname);
+        }
+    }
+
+    dir_store(s_tmp_dir, s_tmp_dir_count);
+}
+
 /* 私聊会话列表：PMCONVS 返回“我和谁聊过 + 最后一条消息” */
 static void conv_line_cb(const char *line, void *ctx)
 {
@@ -1489,6 +1610,9 @@ static void dispatch(const chat_cmd_t *cmd)
         do_fetch_users(room);
         break;
     }
+    case CMD_DIRECTORY:
+        do_fetch_directory();
+        break;
     case CMD_CONVS:
         do_fetch_convs();
         break;
@@ -1824,6 +1948,15 @@ void chat_service_request_users(unsigned long long room_id)
     memset(&cmd, 0, sizeof(cmd));
     cmd.type = CMD_USERS;
     cmd.room_id = room_id;
+    post(&cmd);
+}
+
+void chat_service_request_directory(void)
+{
+    chat_cmd_t cmd;
+
+    memset(&cmd, 0, sizeof(cmd));
+    cmd.type = CMD_DIRECTORY;
     post(&cmd);
 }
 

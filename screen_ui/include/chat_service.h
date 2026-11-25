@@ -27,6 +27,7 @@ extern "C" {
 #define CHAT_MAX_MEMBERS 24
 #define CHAT_MAX_USERS   50
 #define CHAT_MAX_CONVS   30
+#define CHAT_MAX_DIRECTORY CHAT_MAX_USERS
 
 /* 当前消息视图：群聊 / 私聊 */
 #define CHAT_MODE_GROUP   0
@@ -110,6 +111,10 @@ typedef struct {
     unsigned           user_count;
     chat_user_t        users[CHAT_MAX_USERS];
 
+    /* 可选联系人目录：聚合公开房间成员，给“新建私聊”补数据（新用户没有房间/会话） */
+    unsigned           dir_count;
+    chat_user_t        dir_users[CHAT_MAX_DIRECTORY];
+
     unsigned           conv_count;
     chat_conv_t        convs[CHAT_MAX_CONVS];
 } chat_snapshot_t;
@@ -164,6 +169,9 @@ void chat_service_refresh_members(void);
 
 /** 拉取全量账户列表（服务端仅允许该房间群主/管理员调用）。 */
 void chat_service_request_users(unsigned long long room_id);
+
+/** 聚合公开房间成员作为可选联系人（普通用户也能看到人，供新建私聊用）。 */
+void chat_service_request_directory(void);
 
 /** 拉取最近私聊会话列表（服务端 PMCONVS 命令）。 */
 void chat_service_request_convs(void);

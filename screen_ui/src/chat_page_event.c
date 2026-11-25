@@ -235,7 +235,12 @@ static void open_compose(void)
     if(!s_cur.logged_in) {
         return;
     }
-    if(s_cur.selected_room == 0) {
+    /* 私聊只要选中了对方就能发，不要求先有群聊房间 */
+    if(s_cur.chat_mode == CHAT_MODE_PRIVATE) {
+        if(s_cur.peer_id == 0) {
+            return;
+        }
+    } else if(s_cur.selected_room == 0) {
         show_toast("请先选择左侧房间");
         return;
     }
@@ -452,6 +457,8 @@ static void add_conv_row(const chat_conv_t *conv)
     lv_obj_t *nick = lv_label_create(box);
     lv_label_set_text(nick, conv->nickname[0] != '\0' ? conv->nickname : conv->username);
     lv_obj_set_width(nick, 180);
+    /* 固定单行高度，超出部分由 LONG_DOT 显示省略号；否则长昵称会向上撑出卡片 */
+    lv_obj_set_height(nick, lv_font_get_line_height(&SourceHanSansCN_Medium_16));
     lv_label_set_long_mode(nick, LV_LABEL_LONG_DOT);
     lv_obj_set_style_text_font(nick, &SourceHanSansCN_Medium_16, 0);
     lv_obj_set_style_text_color(nick, lv_color_white(), 0);
@@ -459,6 +466,8 @@ static void add_conv_row(const chat_conv_t *conv)
     lv_obj_t *preview = lv_label_create(box);
     lv_label_set_text(preview, conv->last_text);
     lv_obj_set_width(preview, 180);
+    /* 长消息只显示一行，避免换行后把昵称和消息挤成两块 */
+    lv_obj_set_height(preview, lv_font_get_line_height(&SourceHanSansCN_Medium_14));
     lv_label_set_long_mode(preview, LV_LABEL_LONG_DOT);
     lv_obj_set_style_text_font(preview, &SourceHanSansCN_Medium_14, 0);
     lv_obj_set_style_text_color(preview, lv_color_hex(MUTED), 0);
@@ -556,7 +565,11 @@ static void rebuild_messages(void)
 {
     lv_obj_clean(s_ui.msg_list);
 
-    if(!s_cur.logged_in || s_cur.selected_room == 0) {
+    /* 私聊看对方，群聊看房间；新用户可能没有任何群聊房间 */
+    int has_target = (s_cur.chat_mode == CHAT_MODE_PRIVATE)
+                         ? (s_cur.peer_id != 0)
+                         : (s_cur.selected_room != 0);
+    if(!s_cur.logged_in || !has_target) {
         add_empty_hint(s_ui.msg_list, "请选择左侧房间");
         return;
     }
@@ -755,6 +768,12 @@ static const char *peer_name_of(unsigned long long id)
                                                       : s_cur.users[i].username;
         }
     }
+    for(unsigned i = 0; i < s_cur.dir_count; i++) {
+        if(s_cur.dir_users[i].id == id) {
+            return s_cur.dir_users[i].nickname[0] != '\0' ? s_cur.dir_users[i].nickname
+                                                          : s_cur.dir_users[i].username;
+        }
+    }
     return "";
 }
 
@@ -858,6 +877,15 @@ static void rebuild_create_peers(void)
         add_peer_row(u->id, u->nickname, u->username);
     }
 
+    for(unsigned i = 0; i < s_cur.dir_count && count < cap; i++) {
+        const chat_user_t *u = &s_cur.dir_users[i];
+        if(u->id == s_cur.my_id || peer_id_known(ids, count, u->id)) {
+            continue;
+        }
+        ids[count++] = u->id;
+        add_peer_row(u->id, u->nickname, u->username);
+    }
+
     if(count == 0) {
         add_empty_hint(s_ui.create_peer_list, "暂无可选联系人");
     }
@@ -922,6 +950,21 @@ static int users_differ(const chat_snapshot_t *a, const chat_snapshot_t *b)
         if(a->users[i].id != b->users[i].id ||
            strcmp(a->users[i].username, b->users[i].username) != 0 ||
            strcmp(a->users[i].nickname, b->users[i].nickname) != 0) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+static int dir_differ(const chat_snapshot_t *a, const chat_snapshot_t *b)
+{
+    if(a->dir_count != b->dir_count) {
+        return 1;
+    }
+    for(unsigned i = 0; i < a->dir_count; i++) {
+        if(a->dir_users[i].id != b->dir_users[i].id ||
+           strcmp(a->dir_users[i].username, b->dir_users[i].username) != 0 ||
+           strcmp(a->dir_users[i].nickname, b->dir_users[i].nickname) != 0) {
             return 1;
         }
     }
@@ -1100,6 +1143,7 @@ static void render(void)
     int convs_changed = convs_differ(&s_prev, next);
     int members_changed = members_differ(&s_prev, next);
     int users_changed = users_differ(&s_prev, next);
+    int dir_changed = dir_differ(&s_prev, next);
     int selection_changed = (next->selected_room != s_prev.selected_room);
     int peer_changed = (next->chat_mode != s_prev.chat_mode) ||
                        (next->peer_id != s_prev.peer_id);
@@ -1122,7 +1166,7 @@ static void render(void)
         rebuild_members();
     }
     if(s_create_open && s_create_private &&
-       (convs_changed || members_changed || users_changed)) {
+       (convs_changed || members_changed || users_changed || dir_changed)) {
         rebuild_create_peers();
     }
 
@@ -1290,12 +1334,12 @@ static void create_private_cb(lv_event_t *e)
     update_create_mode();
     hide_keyboard();
 
-    /* 刷新可选的私聊对象：最近会话、当前房间成员、全量账户（有权限时） */
+    /* 刷新可选的私聊对象：最近会话、当前房间成员、全量账户目录 */
     chat_service_request_convs();
+    chat_service_request_directory();
     if(s_cur.selected_room != 0) {
         chat_service_refresh_members();
     }
-    maybe_request_users();
     rebuild_create_peers();
 }
 
