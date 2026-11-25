@@ -11,6 +11,7 @@
 #include "../include/chat_page.h"
 #include "../include/chat_service.h"
 #include "../include/ui_fonts.h"
+#include "lv_chinese_ime/lv_chinese_ime.h"
 
 #include <stdint.h>
 #include <stdio.h>
@@ -154,15 +155,40 @@ static const char *role_text(int role)
 
 /* ------------------------------ 弹层 / 键盘 ------------------------------ */
 
+/*
+ * 只给需要中文内容的输入框开启候选：聊天消息、群聊名称、注册昵称。
+ * 用户名和密码保持纯英文，避免中文候选污染账号或密码。
+ */
+static int ta_supports_chinese(lv_obj_t *ta)
+{
+    return ta == s_ui.compose_input || ta == s_ui.create_input || ta == s_ui.login_nick;
+}
+
 static void show_keyboard(lv_obj_t *ta)
 {
     if(s_ui.keyboard == NULL || ta == NULL) {
         return;
     }
 
+    /*
+     * 每次聚焦输入框都重置拼音，避免上一个输入框的拼音残留后删错字符；
+     * 但重复点击同一个输入框（比如调整光标）时保留候选，避免白打的拼音被丢掉。
+     */
+    lv_obj_t *cur_ta = lv_keyboard_get_textarea(s_ui.keyboard);
+    lv_chinese_ime_set_enabled(ta_supports_chinese(ta));
+    if(cur_ta != ta) {
+        lv_chinese_ime_reset();
+    }
+
     lv_keyboard_set_textarea(s_ui.keyboard, ta);
     lv_obj_clear_flag(s_ui.keyboard, LV_OBJ_FLAG_HIDDEN);
     lv_obj_move_foreground(s_ui.keyboard);
+
+    /* 候选条独立于键盘，重新提到最上层，避免被键盘或遮罩压住 */
+    lv_obj_t *panel = lv_chinese_ime_get_panel();
+    if(panel != NULL) {
+        lv_obj_move_foreground(panel);
+    }
 }
 
 static void hide_keyboard(void)
@@ -170,6 +196,9 @@ static void hide_keyboard(void)
     if(s_ui.keyboard == NULL) {
         return;
     }
+
+    /* 收起键盘时同时清空拼音和候选条，防止下次打开残留 */
+    lv_chinese_ime_reset();
 
     lv_keyboard_set_textarea(s_ui.keyboard, NULL);
     lv_obj_add_flag(s_ui.keyboard, LV_OBJ_FLAG_HIDDEN);
@@ -1353,9 +1382,12 @@ static void create_group_cb(lv_event_t *e)
 
 static void create_submit_cb(lv_event_t *e)
 {
-    const char *name = lv_textarea_get_text(s_ui.create_input);
-
     (void)e;
+
+    /* 群名可能还在拼音状态，先提交首个候选再校验名称 */
+    lv_chinese_ime_commit_first();
+
+    const char *name = lv_textarea_get_text(s_ui.create_input);
 
     if(s_create_private) {
         return;
@@ -1406,6 +1438,9 @@ static void compose_send_cb(lv_event_t *e)
 {
     (void)e;
 
+    /* 点“发送”前先把未上屏的拼音转成汉字，避免把 nihao 原样发出去 */
+    lv_chinese_ime_commit_first();
+
     const char *text = lv_textarea_get_text(s_ui.compose_input);
     if(text != NULL && text[0] != '\0') {
         chat_service_send(text);
@@ -1429,13 +1464,19 @@ static void ta_pressed_cb(lv_event_t *e)
 
 static void keyboard_event_cb(lv_event_t *e)
 {
-    (void)e;
+    /* 键盘上的确认键：先提交首个候选，再收起键盘 */
+    if(lv_event_get_code(e) == LV_EVENT_READY) {
+        lv_chinese_ime_commit_first();
+    }
     hide_keyboard();
 }
 
 static void login_submit_cb(lv_event_t *e)
 {
     (void)e;
+
+    /* 注册模式下昵称可能还在拼音状态，先提交首个候选 */
+    lv_chinese_ime_commit_first();
 
     const char *user = lv_textarea_get_text(s_ui.login_user);
     const char *pass = lv_textarea_get_text(s_ui.login_pass);
@@ -1470,6 +1511,12 @@ static void login_switch_cb(lv_event_t *e)
 static void page_deleted_cb(lv_event_t *e)
 {
     (void)e;
+
+    /*
+     * 中文输入法插件是全局单例，候选条又挂在屏幕上，
+     * 必须在屏幕销毁前主动释放，否则重新进入聊天页会泄漏或野指针。
+     */
+    lv_chinese_ime_del(s_ui.keyboard);
 
     if(s_sync_timer != NULL) {
         lv_timer_del(s_sync_timer);

@@ -18,6 +18,8 @@ include $(LVGL_DIR)/lv_drivers/lv_drivers.mk
 
 CSRCS += $(LVGL_DIR)/mouse_cursor_icon.c
 CSRCS += $(shell find $(LVGL_DIR)/screen_ui -name "*.c")
+# 中文输入法插件：只收集 src 下的实现、词库与 cJSON
+CSRCS += $(shell find $(LVGL_DIR)/lv_chinese_ime/src -name "*.c")
 # CSRCS += $(shell find $(LVGL_DIR)/my_screen/src -name "*.c")
 
 OBJEXT ?= .o

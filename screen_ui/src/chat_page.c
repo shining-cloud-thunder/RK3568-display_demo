@@ -8,6 +8,7 @@
 #include "../include/chat_page.h"
 #include "../include/chat_service.h"
 #include "../include/ui_fonts.h"
+#include "lv_chinese_ime/lv_chinese_ime.h"
 
 #include <string.h>
 
@@ -478,7 +479,7 @@ static void create_keyboard_and_toast(lv_obj_t *scr, chat_page_ui_t *ui)
     lv_label_set_long_mode(toast_label, LV_LABEL_LONG_DOT);
     lv_obj_center(toast_label);
 
-    lv_obj_t *kb = lv_keyboard_create(scr);
+    lv_obj_t *kb = lv_chinese_ime_create(scr);
     lv_obj_set_size(kb, 1024, 240);
     /*
      * 键盘构造时自带“底部居中 + 偏移”的对齐，
@@ -488,6 +489,23 @@ static void create_keyboard_and_toast(lv_obj_t *scr, chat_page_ui_t *ui)
     lv_obj_align(kb, LV_ALIGN_BOTTOM_MID, 0, 0);
     lv_keyboard_set_mode(kb, LV_KEYBOARD_MODE_TEXT_LOWER);
     lv_obj_add_flag(kb, LV_OBJ_FLAG_HIDDEN);
+
+    /*
+     * 候选字条：插件创建时按键盘当时的坐标对齐，
+     * 键盘上面改了尺寸和对齐，这里必须重新贴着键盘顶部摆放。
+     */
+    lv_obj_t *ime_panel = lv_chinese_ime_get_panel();
+    if(ime_panel != NULL) {
+        lv_obj_align_to(ime_panel, kb, LV_ALIGN_OUT_TOP_MID, 0, 0);
+        lv_obj_set_style_bg_color(ime_panel, lv_color_hex(CARD_BG), 0);
+        lv_obj_set_style_bg_opa(ime_panel, LV_OPA_COVER, 0);
+        lv_obj_set_style_border_width(ime_panel, 0, 0);
+        lv_obj_set_style_radius(ime_panel, 0, 0);
+        /* 深色页面必须显式给候选字白色，否则会继承浅色主题的深灰字 */
+        lv_obj_set_style_text_color(ime_panel, lv_color_white(), 0);
+    }
+    /* 候选字和输入框必须使用同一份中文字体，16px 已覆盖内置词库全部候选用字 */
+    lv_chinese_ime_set_text_font(&SourceHanSansCN_Medium_16, 0);
 
     ui->toast = toast;
     ui->toast_label = toast_label;
