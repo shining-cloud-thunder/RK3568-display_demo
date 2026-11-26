@@ -49,6 +49,7 @@
 
 #include <stdlib.h>
 #include <stdbool.h>
+#include <stdio.h>
 #include <string.h>
 #include SDL_INCLUDE_PATH
 
@@ -127,7 +128,14 @@ static char buf[KEYBOARD_BUFFER_SIZE];
 void sdl_init(void)
 {
     /*Initialize the SDL*/
-    SDL_Init(SDL_INIT_VIDEO);
+    if(SDL_Init(SDL_INIT_VIDEO) != 0) {
+        /* 显示不出来时最常见的两个原因：DISPLAY 没设对，或者桌面的 X/Wayland 还没起来。
+         * 以前这里忽略返回值，程序会一直空转但没有窗口，看起来就是“打开没反应”。 */
+        fprintf(stderr, "[sdl] SDL 视频初始化失败: %s\n", SDL_GetError());
+        fprintf(stderr, "[sdl] 请确认图形环境可用（当前 DISPLAY=%s）。\n",
+                getenv("DISPLAY") ? getenv("DISPLAY") : "(未设置)");
+        exit(1);
+    }
 
     SDL_SetEventFilter(quit_filter, NULL);
 
@@ -435,13 +443,28 @@ static void window_create(monitor_t * m)
     flag |= SDL_WINDOW_FULLSCREEN;
 #endif
 
+    /* 居中放窗口：以前用 SDL_WINDOWPOS_UNDEFINED 由窗口管理器决定位置，
+     * 桌面上窗口一多就可能被摆到屏幕外，看起来像没打开。 */
     m->window = SDL_CreateWindow("TFT Simulator",
-                              SDL_WINDOWPOS_UNDEFINED, SDL_WINDOWPOS_UNDEFINED,
+                              SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
                               SDL_HOR_RES * SDL_ZOOM, SDL_VER_RES * SDL_ZOOM, flag);       /*last param. SDL_WINDOW_BORDERLESS to hide borders*/
+    if(m->window == NULL) {
+        fprintf(stderr, "[sdl] 创建窗口失败: %s\n", SDL_GetError());
+        exit(1);
+    }
 
     m->renderer = SDL_CreateRenderer(m->window, -1, SDL_RENDERER_SOFTWARE);
+    if(m->renderer == NULL) {
+        fprintf(stderr, "[sdl] 创建渲染器失败: %s\n", SDL_GetError());
+        exit(1);
+    }
+
     m->texture = SDL_CreateTexture(m->renderer,
                                 SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STATIC, SDL_HOR_RES, SDL_VER_RES);
+    if(m->texture == NULL) {
+        fprintf(stderr, "[sdl] 创建纹理失败: %s\n", SDL_GetError());
+        exit(1);
+    }
     SDL_SetTextureBlendMode(m->texture, SDL_BLENDMODE_BLEND);
 
     /*Initialize the frame buffer to gray (77 is an empirical value) */
@@ -449,6 +472,10 @@ static void window_create(monitor_t * m)
     SDL_UpdateTexture(m->texture, NULL, m->tft_fb_act, SDL_HOR_RES * sizeof(uint32_t));
 #else
     m->tft_fb = (uint32_t *)malloc(sizeof(uint32_t) * SDL_HOR_RES * SDL_VER_RES);
+    if(m->tft_fb == NULL) {
+        fprintf(stderr, "[sdl] 帧缓冲内存分配失败\n");
+        exit(1);
+    }
     memset(m->tft_fb, 0x44, SDL_HOR_RES * SDL_VER_RES * sizeof(uint32_t));
 #endif
 
