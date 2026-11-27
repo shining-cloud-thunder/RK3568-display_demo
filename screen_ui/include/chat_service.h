@@ -33,6 +33,10 @@ extern "C" {
 #define CHAT_MODE_GROUP   0
 #define CHAT_MODE_PRIVATE 1
 
+/* 内置 AI 会话：固定置顶在私聊列表，不参与服务端会话列表 */
+#define CHAT_AI_PEER_ID  0xFFFFFFFFFFFFFFF1ULL
+#define CHAT_AI_NAME     "大肥鱼-ai"
+
 /* 网络状态：UI 顶栏的状态点按它变色 */
 typedef enum {
     CHAT_NET_DISCONNECTED = 0,
@@ -154,6 +158,9 @@ void chat_service_invite_member(unsigned long long room_id, const char *username
 
 /** 打开与某个成员的私聊；昵称用于界面标题。 */
 void chat_service_open_private(unsigned long long user_id, const char *nickname);
+
+/** 打开内置 AI 私聊（不需要登录，消息由本地脚本请求 DeepSeek）。 */
+void chat_service_open_ai(void);
 
 /** 从私聊返回群聊视图。 */
 void chat_service_show_group(void);

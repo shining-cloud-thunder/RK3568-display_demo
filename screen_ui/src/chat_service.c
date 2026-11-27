@@ -58,6 +58,7 @@ typedef enum {
     CMD_CREATE,
     CMD_INVITE,
     CMD_PRIVATE,
+    CMD_AI_OPEN,
     CMD_GROUP,
     CMD_SAY,
     CMD_POLL,
@@ -512,6 +513,284 @@ static void conv_touch_locked(unsigned long long id, const char *username,
     }
 }
 
+/* ------------------------------ 内置 AI 私聊 ------------------------------ */
+
+/*
+ * AI 会话完全在本地：消息写进快照的 msgs，聊天记录落盘，
+ * 真正的网络请求交给 ai_chat.py（板子上只有 python3 能走 HTTPS）。
+ * 请求放在独立线程里跑，避免阻塞 TCP 工作线程和 UI。
+ */
+
+#define AI_HISTORY_FILE "chat_ai_history.txt"
+#define AI_SCRIPT       "ai_chat.py"
+#define AI_CONTEXT_MSGS 12
+#define AI_PENDING_TEXT "正在回复..."
+
+static void now_time_str(char *out, size_t cap)
+{
+    time_t   t = time(NULL);
+    struct tm tmv;
+
+    localtime_r(&t, &tmv);
+    strftime(out, cap, "%Y-%m-%dT%H:%M:%S", &tmv);
+}
+
+static int ai_active_locked(void)
+{
+    return s_snap.chat_mode == CHAT_MODE_PRIVATE && s_snap.peer_id == CHAT_AI_PEER_ID;
+}
+
+/* 追加一条消息，超过上限时丢掉最旧的（AI 会话最多保留 CHAT_MAX_MSGS 条） */
+static void msg_push_locked(unsigned long long sender, const char *text)
+{
+    chat_msg_t *m;
+    char        when[CHAT_TIME_MAX];
+
+    now_time_str(when, sizeof(when));
+
+    if(s_snap.msg_count >= CHAT_MAX_MSGS) {
+        memmove(&s_snap.msgs[0], &s_snap.msgs[1],
+                sizeof(chat_msg_t) * (CHAT_MAX_MSGS - 1));
+        s_snap.msg_count = CHAT_MAX_MSGS - 1;
+    }
+
+    m = &s_snap.msgs[s_snap.msg_count++];
+    memset(m, 0, sizeof(*m));
+    m->sender_id = sender;
+    snprintf(m->time, sizeof(m->time), "%s", when);
+    snprintf(m->content, sizeof(m->content), "%s", text);
+}
+
+/* 落盘：一行一条，A 表示 AI、U 表示自己；调用方需持有 s_lock */
+static void ai_persist_locked(void)
+{
+    FILE *f = fopen(AI_HISTORY_FILE ".tmp", "w");
+
+    if(f == NULL) {
+        return;
+    }
+
+    for(unsigned i = 0; i < s_snap.msg_count; i++) {
+        const chat_msg_t *m = &s_snap.msgs[i];
+        fprintf(f, "%c %s %s\n",
+                m->sender_id == CHAT_AI_PEER_ID ? 'A' : 'U', m->time, m->content);
+    }
+
+    fclose(f);
+    rename(AI_HISTORY_FILE ".tmp", AI_HISTORY_FILE);
+}
+
+/* 把历史文件读回快照（只在打开 AI 会话时调用） */
+static void ai_load_history(void)
+{
+    static chat_msg_t buf[CHAT_MAX_MSGS];
+    unsigned          n = 0;
+    char              line[CHAT_TEXT_MAX + 96];
+    FILE             *f = fopen(AI_HISTORY_FILE, "r");
+
+    if(f == NULL) {
+        return;
+    }
+
+    while(n < CHAT_MAX_MSGS && fgets(line, sizeof(line), f) != NULL) {
+        char role = 0;
+        char when[CHAT_TIME_MAX] = "";
+        char text[CHAT_TEXT_MAX] = "";
+
+        if(sscanf(line, "%c %31s %511[^\n]", &role, when, text) < 3) {
+            continue;
+        }
+
+        chat_msg_t *m = &buf[n++];
+        memset(m, 0, sizeof(*m));
+        m->sender_id = (role == 'A') ? CHAT_AI_PEER_ID : 0;
+        snprintf(m->time, sizeof(m->time), "%s", when);
+        snprintf(m->content, sizeof(m->content), "%s", text);
+    }
+    fclose(f);
+
+    if(n == 0) {
+        return;
+    }
+
+    LOCK();
+    if(ai_active_locked()) {
+        memcpy(s_snap.msgs, buf, sizeof(chat_msg_t) * n);
+        s_snap.msg_count = n;
+        bump_locked();
+    }
+    UNLOCK();
+}
+
+static void json_escape(FILE *f, const char *s)
+{
+    for(const unsigned char *p = (const unsigned char *)s; *p != '\0'; p++) {
+        unsigned char c = *p;
+        if(c == '"' || c == '\\') {
+            fputc('\\', f);
+            fputc((int)c, f);
+        } else if(c < 0x20) {
+            fputc(' ', f);
+        } else {
+            fputc((int)c, f);
+        }
+    }
+}
+
+/* 单独线程：拼请求 -> 跑脚本 -> 把回复追加到快照 */
+static void *ai_worker(void *arg)
+{
+    char   path[64];
+    char   cmd[192];
+    char   reply[2048];
+    size_t n = 0;
+    FILE  *f;
+    FILE  *p;
+    int    ready = 0;
+
+    (void)arg;
+
+    snprintf(path, sizeof(path), "/tmp/ai_req_%d.json", (int)getpid());
+
+    LOCK();
+    if(!ai_active_locked()) {
+        UNLOCK();
+        return NULL;
+    }
+
+    f = fopen(path, "w");
+    if(f != NULL) {
+        unsigned first = (s_snap.msg_count > AI_CONTEXT_MSGS)
+                             ? s_snap.msg_count - AI_CONTEXT_MSGS
+                             : 0;
+        int written = 0;
+
+        fputs("{\"messages\":[", f);
+        for(unsigned i = first; i < s_snap.msg_count; i++) {
+            const chat_msg_t *m = &s_snap.msgs[i];
+            if(strcmp(m->content, AI_PENDING_TEXT) == 0) {
+                continue;
+            }
+            if(written++ > 0) {
+                fputc(',', f);
+            }
+            fputs("{\"role\":", f);
+            fputs(m->sender_id == CHAT_AI_PEER_ID ? "\"assistant\"" : "\"user\"", f);
+            fputs(",\"content\":\"", f);
+            json_escape(f, m->content);
+            fputs("\"}", f);
+        }
+        fputs("]}", f);
+        fclose(f);
+        ready = 1;
+    }
+    UNLOCK();
+
+    if(ready) {
+        snprintf(cmd, sizeof(cmd), "python3 %s %s 2>/dev/null", AI_SCRIPT, path);
+
+        p = popen(cmd, "r");
+        if(p != NULL) {
+            int c;
+            while((c = fgetc(p)) != EOF && n + 1 < sizeof(reply)) {
+                reply[n++] = (char)c;
+            }
+            pclose(p);
+        }
+        unlink(path);
+    }
+
+    /* 正文压成一行，去掉首尾空白 */
+    {
+        size_t w = 0;
+        int    started = 0;
+
+        for(size_t i = 0; i < n; i++) {
+            char c = reply[i];
+            if(c == '\n' || c == '\r' || c == '\t') {
+                c = ' ';
+            }
+            if(!started && c == ' ') {
+                continue;
+            }
+            started = 1;
+            reply[w++] = c;
+        }
+        while(w > 0 && reply[w - 1] == ' ') {
+            w--;
+        }
+        reply[w] = '\0';
+        n = w;
+    }
+
+    if(n == 0) {
+        snprintf(reply, sizeof(reply), "连接失败，稍后再试");
+    } else if(n >= CHAT_TEXT_MAX) {
+        /* 按 UTF-8 边界截断，避免最后一个汉字被切一半 */
+        n = CHAT_TEXT_MAX - 1;
+        while(n > 0 && ((unsigned char)reply[n] & 0xC0) == 0x80) {
+            n--;
+        }
+        reply[n] = '\0';
+    }
+
+    LOCK();
+    if(ai_active_locked()) {
+        /* 用真正的回复替换“正在回复...”占位 */
+        if(s_snap.msg_count > 0) {
+            chat_msg_t *last = &s_snap.msgs[s_snap.msg_count - 1];
+            if(last->sender_id == CHAT_AI_PEER_ID &&
+               strcmp(last->content, AI_PENDING_TEXT) == 0) {
+                s_snap.msg_count--;
+            }
+        }
+        msg_push_locked(CHAT_AI_PEER_ID, reply);
+        ai_persist_locked();
+        bump_locked();
+    }
+    UNLOCK();
+
+    return NULL;
+}
+
+/* 本地追加用户消息并起线程请求 AI，立即返回，不卡界面 */
+static void ai_send_async(const char *text)
+{
+    pthread_t      th;
+    pthread_attr_t attr;
+
+    LOCK();
+    msg_push_locked(0, text);
+    /* 占位消息只给界面看，不写进历史文件 */
+    ai_persist_locked();
+    msg_push_locked(CHAT_AI_PEER_ID, AI_PENDING_TEXT);
+    bump_locked();
+    UNLOCK();
+
+    pthread_attr_init(&attr);
+    pthread_attr_setstacksize(&attr, 256 * 1024);
+    if(pthread_create(&th, &attr, ai_worker, NULL) == 0) {
+        pthread_detach(th);
+    } else {
+        set_error_msg("无法启动 AI 线程");
+    }
+    pthread_attr_destroy(&attr);
+}
+
+static void do_open_ai(void)
+{
+    LOCK();
+    s_snap.chat_mode = CHAT_MODE_PRIVATE;
+    s_snap.peer_id = CHAT_AI_PEER_ID;
+    snprintf(s_snap.peer_name, sizeof(s_snap.peer_name), "%s", CHAT_AI_NAME);
+    s_snap.msg_count = 0;
+    s_snap.error[0] = '\0';
+    bump_locked();
+    UNLOCK();
+
+    ai_load_history();
+}
+
 static void do_login(const char *user, const char *pass)
 {
     char first[192];
@@ -832,7 +1111,8 @@ static void do_fetch_private_hist(unsigned long long peer_id)
 {
     char first[192];
 
-    if(!worker_connected() || !s_snap.logged_in || peer_id == 0) {
+    if(!worker_connected() || !s_snap.logged_in || peer_id == 0 ||
+       peer_id == CHAT_AI_PEER_ID) {
         return;
     }
 
@@ -1294,7 +1574,7 @@ static void do_open_private(unsigned long long user_id, const char *nickname)
         set_error_msg("请先登录");
         return;
     }
-    if(user_id == 0 || user_id == s_snap.my_id) {
+    if(user_id == 0 || user_id == s_snap.my_id || user_id == CHAT_AI_PEER_ID) {
         return;
     }
 
@@ -1427,17 +1707,21 @@ static void do_send(const char *text)
     unsigned long long room = 0;
     unsigned long long peer = 0;
     int mode;
-
-    if(!s_snap.logged_in) {
-        set_error_msg("请先登录");
-        return;
-    }
+    int is_ai;
 
     LOCK();
     mode = s_snap.chat_mode;
     room = s_snap.selected_room;
     peer = s_snap.peer_id;
     UNLOCK();
+
+    is_ai = (mode == CHAT_MODE_PRIVATE && peer == CHAT_AI_PEER_ID);
+
+    /* AI 会话在本地，没登录也能聊 */
+    if(!is_ai && !s_snap.logged_in) {
+        set_error_msg("请先登录");
+        return;
+    }
 
     if(mode == CHAT_MODE_PRIVATE) {
         if(peer == 0) {
@@ -1459,6 +1743,11 @@ static void do_send(const char *text)
     }
     clean[j] = '\0';
     if(j == 0) {
+        return;
+    }
+
+    if(is_ai) {
+        ai_send_async(clean);
         return;
     }
 
@@ -1505,6 +1794,11 @@ static void do_poll(void)
     room = s_snap.selected_room;
     peer = s_snap.peer_id;
     UNLOCK();
+
+    /* AI 会话数据在本地，不占用服务端连接 */
+    if(mode == CHAT_MODE_PRIVATE && peer == CHAT_AI_PEER_ID) {
+        return;
+    }
 
     s_poll_ticks++;
 
@@ -1584,6 +1878,9 @@ static void dispatch(const chat_cmd_t *cmd)
         break;
     case CMD_PRIVATE:
         do_open_private(cmd->room_id, cmd->nick);
+        break;
+    case CMD_AI_OPEN:
+        do_open_ai();
         break;
     case CMD_GROUP:
         do_show_group();
@@ -1897,6 +2194,17 @@ void chat_service_open_private(unsigned long long user_id, const char *nickname)
     cmd.type = CMD_PRIVATE;
     cmd.room_id = user_id;
     snprintf(cmd.nick, sizeof(cmd.nick), "%s", nickname != NULL ? nickname : "");
+    post(&cmd);
+}
+
+void chat_service_open_ai(void)
+{
+    chat_cmd_t cmd;
+
+    chat_service_init();
+
+    memset(&cmd, 0, sizeof(cmd));
+    cmd.type = CMD_AI_OPEN;
     post(&cmd);
 }
 

@@ -40,13 +40,21 @@ static int s_members_open;
 static int s_last_logged_in;
 static int s_create_private;     /* 新建会话层：1 私聊，0 群聊 */
 static int s_create_open;        /* 新建会话层是否展开 */
+static int s_login_forced;       /* 未登录时手动要求显示登录层 */
 static unsigned long long s_users_request_room;  /* 已请求过用户列表的房间 */
 
 static void room_clicked_cb(lv_event_t *e);
 static void member_clicked_cb(lv_event_t *e);
+static void ai_clicked_cb(lv_event_t *e);
 static void show_toast(const char *text);
 static int can_invite_current_room(void);
 static void update_tabs(void);
+
+/* 当前是否停在置顶的内置 AI 会话上 */
+static int ai_chat_active(void)
+{
+    return s_cur.chat_mode == CHAT_MODE_PRIVATE && s_cur.peer_id == CHAT_AI_PEER_ID;
+}
 
 /* ------------------------------ 文本工具 ------------------------------ */
 
@@ -261,7 +269,10 @@ static void update_login_mode(void)
 
 static void open_compose(void)
 {
-    if(!s_cur.logged_in) {
+    int ai = ai_chat_active();
+
+    /* AI 会话是本地功能，未登录也允许发送 */
+    if(!s_cur.logged_in && !ai) {
         return;
     }
     /* 私聊只要选中了对方就能发，不要求先有群聊房间 */
@@ -512,15 +523,66 @@ static void add_conv_row(const chat_conv_t *conv)
     lv_obj_add_event_cb(row, conv_clicked_cb, LV_EVENT_CLICKED, NULL);
 }
 
+/* 置顶的内置 AI 会话：样式沿用私聊行，名字用蓝色区分 */
+static void add_ai_row(void)
+{
+    int selected = ai_chat_active();
+
+    lv_obj_t *row = lv_obj_create(s_ui.room_list);
+    lv_obj_remove_style_all(row);
+    lv_obj_set_size(row, lv_pct(100), 58);
+    lv_obj_set_style_radius(row, 12, 0);
+    lv_obj_set_style_bg_color(row, lv_color_hex(s_ui.accent), 0);
+    lv_obj_set_style_bg_opa(row, selected ? LV_OPA_30 : LV_OPA_TRANSP, 0);
+    lv_obj_set_style_bg_opa(row, LV_OPA_20, LV_STATE_PRESSED);
+    lv_obj_set_style_pad_left(row, 12, 0);
+    lv_obj_set_style_pad_right(row, 12, 0);
+    lv_obj_set_style_pad_top(row, 8, 0);
+    lv_obj_set_style_pad_bottom(row, 8, 0);
+    lv_obj_add_flag(row, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_clear_flag(row, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_set_flex_flow(row, LV_FLEX_FLOW_ROW);
+    lv_obj_set_flex_align(row, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+
+    lv_obj_t *box = lv_obj_create(row);
+    lv_obj_remove_style_all(box);
+    lv_obj_set_size(box, 180, 44);
+    lv_obj_clear_flag(box, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_clear_flag(box, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_set_flex_flow(box, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_flex_align(box, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
+
+    lv_obj_t *nick = lv_label_create(box);
+    lv_label_set_text(nick, CHAT_AI_NAME);
+    lv_obj_set_width(nick, 180);
+    lv_obj_set_height(nick, lv_font_get_line_height(&SourceHanSansCN_Medium_16));
+    lv_label_set_long_mode(nick, LV_LABEL_LONG_DOT);
+    lv_obj_set_style_text_font(nick, &SourceHanSansCN_Medium_16, 0);
+    lv_obj_set_style_text_color(nick, lv_color_hex(0x42a5f5), 0);
+
+    lv_obj_t *preview = lv_label_create(box);
+    lv_label_set_text(preview, "AI 助手 · 始终置顶");
+    lv_obj_set_width(preview, 180);
+    lv_obj_set_height(preview, lv_font_get_line_height(&SourceHanSansCN_Medium_14));
+    lv_label_set_long_mode(preview, LV_LABEL_LONG_DOT);
+    lv_obj_set_style_text_font(preview, &SourceHanSansCN_Medium_14, 0);
+    lv_obj_set_style_text_color(preview, lv_color_hex(MUTED), 0);
+
+    lv_obj_t *time_label = lv_label_create(row);
+    lv_label_set_text(time_label, "置顶");
+    lv_obj_set_style_text_font(time_label, &SourceHanSansCN_Medium_14, 0);
+    lv_obj_set_style_text_color(time_label, lv_color_hex(0x42a5f5), 0);
+
+    lv_obj_add_event_cb(row, ai_clicked_cb, LV_EVENT_CLICKED, NULL);
+}
+
 static void rebuild_left_list(void)
 {
     lv_obj_clean(s_ui.room_list);
 
     if(s_tab_private) {
-        if(s_cur.conv_count == 0) {
-            add_empty_hint(s_ui.room_list, "暂无私聊");
-            return;
-        }
+        /* AI 会话固定在第一位，不受服务端会话列表影响 */
+        add_ai_row();
         for(unsigned i = 0; i < s_cur.conv_count; i++) {
             add_conv_row(&s_cur.convs[i]);
         }
@@ -538,7 +600,12 @@ static void rebuild_left_list(void)
 
 static void add_msg_row(const chat_msg_t *msg)
 {
-    int own = (msg->sender_id == s_cur.my_id);
+    int ai_mode = ai_chat_active();
+    /* AI 会话里自己发的消息统一记为 sender 0，不依赖登录状态 */
+    int own = ai_mode ? (msg->sender_id != CHAT_AI_PEER_ID)
+                      : (msg->sender_id == s_cur.my_id);
+    const char *who = ai_mode ? (own ? "我" : CHAT_AI_NAME)
+                              : sender_name(msg->sender_id);
 
     lv_obj_t *row = lv_obj_create(s_ui.msg_list);
     lv_obj_remove_style_all(row);
@@ -555,7 +622,7 @@ static void add_msg_row(const chat_msg_t *msg)
     format_time(msg->time, when, sizeof(when));
 
     char meta[96];
-    snprintf(meta, sizeof(meta), "%s · %s", sender_name(msg->sender_id), when);
+    snprintf(meta, sizeof(meta), "%s · %s", who, when);
 
     lv_obj_t *meta_label = lv_label_create(row);
     lv_label_set_text(meta_label, meta);
@@ -598,7 +665,7 @@ static void rebuild_messages(void)
     int has_target = (s_cur.chat_mode == CHAT_MODE_PRIVATE)
                          ? (s_cur.peer_id != 0)
                          : (s_cur.selected_room != 0);
-    if(!s_cur.logged_in || !has_target) {
+    if((!s_cur.logged_in && !ai_chat_active()) || !has_target) {
         add_empty_hint(s_ui.msg_list, "请选择左侧房间");
         return;
     }
@@ -1090,6 +1157,8 @@ static void update_header(void)
 
     lv_label_set_text(s_ui.nick_label,
                       (s_cur.logged_in && s_cur.nickname[0] != '\0') ? s_cur.nickname : "未登录");
+    /* 未登录时这个按钮变成“登录”，用来把登录层重新叫出来 */
+    set_button_text(s_ui.logout_btn, s_cur.logged_in ? "退出登录" : "登录");
 
     if(s_cur.chat_mode == CHAT_MODE_PRIVATE) {
         char title[64];
@@ -1097,7 +1166,11 @@ static void update_header(void)
                  s_cur.peer_name[0] != '\0' ? s_cur.peer_name : "对方");
         lv_label_set_text(s_ui.room_title, title);
         lv_obj_add_flag(s_ui.members_btn, LV_OBJ_FLAG_HIDDEN);
-        lv_obj_clear_flag(s_ui.group_btn, LV_OBJ_FLAG_HIDDEN);
+        if(s_cur.logged_in) {
+            lv_obj_clear_flag(s_ui.group_btn, LV_OBJ_FLAG_HIDDEN);
+        } else {
+            lv_obj_add_flag(s_ui.group_btn, LV_OBJ_FLAG_HIDDEN);
+        }
     } else {
         const char *room_name = "未选择房间";
         for(unsigned i = 0; i < s_cur.room_count; i++) {
@@ -1122,18 +1195,27 @@ static void update_login_overlay(void)
             set_login_status("", 0);
             s_last_logged_in = 1;
         }
-    } else {
-        if(s_last_logged_in == 1) {
-            /* 退出登录或掉线：把发送层、成员层一起收起来，别挡住登录层 */
-            close_compose();
-            close_create_overlay();
-            s_members_open = 0;
-            s_users_request_room = 0;
-            lv_obj_add_flag(s_ui.member_overlay, LV_OBJ_FLAG_HIDDEN);
-        }
-        lv_obj_clear_flag(s_ui.login_overlay, LV_OBJ_FLAG_HIDDEN);
-        s_last_logged_in = 0;
+        s_login_forced = 0;
+        return;
     }
+
+    /* 未登录但正在和内置 AI 聊天：收起登录层，保证消息区可见可点 */
+    if(ai_chat_active() && !s_login_forced) {
+        lv_obj_add_flag(s_ui.login_overlay, LV_OBJ_FLAG_HIDDEN);
+        s_last_logged_in = 0;
+        return;
+    }
+
+    if(s_last_logged_in == 1) {
+        /* 退出登录或掉线：把发送层、成员层一起收起来，别挡住登录层 */
+        close_compose();
+        close_create_overlay();
+        s_members_open = 0;
+        s_users_request_room = 0;
+        lv_obj_add_flag(s_ui.member_overlay, LV_OBJ_FLAG_HIDDEN);
+    }
+    lv_obj_clear_flag(s_ui.login_overlay, LV_OBJ_FLAG_HIDDEN);
+    s_last_logged_in = 0;
 }
 
 static void update_tabs(void)
@@ -1411,9 +1493,25 @@ static void create_submit_cb(lv_event_t *e)
 
 static void invite_user_cb(lv_event_t *e);
 
+static void ai_clicked_cb(lv_event_t *e)
+{
+    (void)e;
+
+    /* 手动点 AI 会话时不再强制显示登录层 */
+    s_login_forced = 0;
+    chat_service_open_ai();
+}
+
 static void logout_clicked_cb(lv_event_t *e)
 {
     (void)e;
+
+    if(!s_cur.logged_in) {
+        /* 未登录：这个按钮是“登录”，把登录层重新显示出来 */
+        s_login_forced = 1;
+        lv_obj_clear_flag(s_ui.login_overlay, LV_OBJ_FLAG_HIDDEN);
+        return;
+    }
 
     close_compose();
     close_create_overlay();
@@ -1547,6 +1645,7 @@ static void page_deleted_cb(lv_event_t *e)
     s_last_logged_in = 0;
     s_create_private = 0;
     s_create_open = 0;
+    s_login_forced = 0;
     s_users_request_room = 0;
 }
 
@@ -1591,6 +1690,7 @@ void chat_page_event_init(const chat_page_ui_t *ui)
     s_last_logged_in = 0;
     s_seen_error_seq = 0;
     s_toast_timer = NULL;
+    s_login_forced = 0;
 
     update_tabs();
     update_login_mode();

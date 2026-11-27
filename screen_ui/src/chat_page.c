@@ -250,6 +250,12 @@ static void create_right(lv_obj_t *scr, chat_page_ui_t *ui)
 static void create_login_overlay(lv_obj_t *scr, chat_page_ui_t *ui)
 {
     lv_obj_t *overlay = make_overlay(scr);
+    /*
+     * 登录层只压暗页面、不拦截空白区域的点击：
+     * 未登录时也要能点到左侧置顶的“大肥鱼-ai”，
+     * 卡片和输入框本身仍然可以正常操作。
+     */
+    lv_obj_clear_flag(overlay, LV_OBJ_FLAG_CLICKABLE);
 
     lv_obj_t *card = lv_obj_create(overlay);
     lv_obj_remove_style_all(card);
