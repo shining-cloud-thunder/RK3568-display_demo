@@ -43,6 +43,25 @@ extern "C" {
 void fbdev_init(void);
 void fbdev_exit(void);
 void fbdev_flush(lv_disp_drv_t * drv, const lv_area_t * area, lv_color_t * color_p);
+
+/**
+ * 挂起/恢复 flush。
+ * 播放视频时 kmssink 会接管 DRM 显示并切换模式，此时继续往旧映射里写会导致段错误，
+ * 挂起后 flush 只回 dummy ready，不再碰 framebuffer。
+ * @param suspended true 挂起，false 恢复
+ */
+void fbdev_set_suspended(bool suspended);
+
+/**
+ * 把显示切回 fbdev 自己的 framebuffer（不重新 mmap）。
+ * 用于视频进程（kmssink）退出后抢回 CRTC，返回是否至少有一个 ioctl 成功。
+ */
+bool fbdev_restore_screen(void);
+
+/**
+ * 把整块 framebuffer 刷成黑色（播放前调用，避免黑边处露出页面内容）。
+ */
+void fbdev_clear(void);
 void fbdev_get_sizes(uint32_t *width, uint32_t *height);
 /**
  * Set the X and Y offset in the variable framebuffer info.

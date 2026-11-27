@@ -19,6 +19,7 @@
 #include "../include/weather_page.h"
 #include "../include/chat_page.h"
 #include "../include/music_page.h"
+#include "../include/video_page.h"
 #include "../include/ui_fonts.h"
 #include "../include/ui_image.h"
 
@@ -59,8 +60,8 @@ static const app_def_t s_apps[] = {
     {"音乐", LV_SYMBOL_AUDIO,     0xef5350, music_page_create, NULL},
     {"游戏", LV_SYMBOL_PLAY,      0x26a69a, NULL, NULL},
     {"聊天", LV_SYMBOL_ENVELOPE, 0x26c6da, chat_page_create, NULL},
-    {"设置", LV_SYMBOL_SETTINGS,  0x78909c, NULL, NULL},
-    {"视频", LV_SYMBOL_VIDEO,     0x5c6bc0, NULL, NULL},
+    // {"设置", LV_SYMBOL_SETTINGS,  0x78909c, NULL, NULL},
+    {"视频", LV_SYMBOL_VIDEO,     0x5c6bc0, video_page_create, NULL},
 };
 
 #define APP_COUNT ((int)(sizeof(s_apps) / sizeof(s_apps[0])))
