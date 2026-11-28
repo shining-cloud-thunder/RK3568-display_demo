@@ -18,6 +18,7 @@
 #include "../include/photos_page.h"
 #include "../include/weather_page.h"
 #include "../include/chat_page.h"
+#include "../include/game_page.h"
 #include "../include/music_page.h"
 #include "../include/video_page.h"
 #include "../include/ui_fonts.h"
@@ -58,7 +59,7 @@ static const app_def_t s_apps[] = {
     {"文件", LV_SYMBOL_DIRECTORY, 0x66bb6a, files_page_create,   NULL},
     {"相册", LV_SYMBOL_IMAGE,     0xab47bc, photos_page_create,  photos_page_badge},
     {"音乐", LV_SYMBOL_AUDIO,     0xef5350, music_page_create, NULL},
-    {"游戏", LV_SYMBOL_PLAY,      0x26a69a, NULL, NULL},
+    {"游戏", LV_SYMBOL_PLAY,      0x26a69a, game_page_create, NULL},
     {"聊天", LV_SYMBOL_ENVELOPE, 0x26c6da, chat_page_create, NULL},
     // {"设置", LV_SYMBOL_SETTINGS,  0x78909c, NULL, NULL},
     {"视频", LV_SYMBOL_VIDEO,     0x5c6bc0, video_page_create, NULL},
