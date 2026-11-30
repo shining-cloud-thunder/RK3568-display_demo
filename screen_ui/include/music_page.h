@@ -17,6 +17,8 @@
 extern "C" {
 #endif
 
+#define MUSIC_LYRIC_LINES 9
+
 typedef struct {
     uint32_t accent;             /* 主题色，取自主页音乐图标 */
 
@@ -46,11 +48,20 @@ typedef struct {
     lv_obj_t *volume_label;
     lv_obj_t *status_label;
 
-    /* 右侧播放列表 */
+    /* 右侧播放列表 / 歌词 */
     lv_obj_t *list;
     lv_obj_t *list_count;
     lv_obj_t *empty_box;
     lv_obj_t *hint_label;
+
+    lv_obj_t *tab_lyrics;
+    lv_obj_t *tab_list;
+    lv_obj_t *tab_hint;
+    lv_obj_t *lyrics_box;
+    lv_obj_t *lyrics_empty;
+    lv_obj_t *lyrics_empty_sub;
+    lv_obj_t *lyric_bar;
+    lv_obj_t *lyric_lines[MUSIC_LYRIC_LINES];
 } music_page_ui_t;
 
 /**

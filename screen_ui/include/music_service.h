@@ -79,6 +79,7 @@ typedef struct {
     int duration_version;   /* 歌曲时长探测版本，变化时只更新行内时长 */
     music_state_t state;
     int position_sec;
+    int position_ms;        /* 毫秒进度，歌词同步用 */
     int duration_sec;       /* 0 表示未知 */
     int volume;             /* 0-100 */
     music_repeat_t repeat;

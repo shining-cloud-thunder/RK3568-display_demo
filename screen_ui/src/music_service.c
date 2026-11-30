@@ -40,6 +40,14 @@ static int s_duration_version;
 
 static music_state_t s_state = MUSIC_STATE_IDLE;
 static int s_pos;
+static int s_pos_ms;
+
+static void clear_pos(void)
+{
+    s_pos = 0;
+    s_pos_ms = 0;
+}
+
 static int s_dur;
 static int s_volume = 60;
 static music_repeat_t s_repeat = MUSIC_REPEAT_ALL;
@@ -344,7 +352,7 @@ static void *scan_thread_main(void *arg)
             ssize_t ignored = write(s_in_fd, cmd, strlen(cmd));
             (void)ignored;
             s_state = MUSIC_STATE_IDLE;
-            s_pos = 0;
+            clear_pos();
             s_dur = 0;
         }
     }
@@ -429,7 +437,7 @@ static void play_index_locked(int index)
 
     s_current = index;
     s_state = MUSIC_STATE_LOADING;
-    s_pos = 0;
+    clear_pos();
     s_dur = 0;
     s_error[0] = '\0';
     s_load_failed = false;
@@ -461,7 +469,7 @@ static void advance_after_end(void)
     /* 文件打不开时 mplayer 也会报 EOF，这里必须停下，避免在坏文件之间无限跳 */
     if(s_load_failed) {
         s_state = MUSIC_STATE_ERROR;
-        s_pos = 0;
+        clear_pos();
         set_error_locked("无法播放该文件，请检查格式");
         pthread_mutex_unlock(&s_lock);
         return;
@@ -486,6 +494,7 @@ static void advance_after_end(void)
     if(next < 0) {
         s_state = MUSIC_STATE_IDLE;
         s_pos = s_dur;
+        s_pos_ms = s_dur * 1000;
         s_loading_since = 0;
         pthread_mutex_unlock(&s_lock);
         return;
@@ -515,8 +524,12 @@ static void handle_player_line(const char *line)
         if(s_state != MUSIC_STATE_IDLE) {
             s_last_ans_ms = now_ms();
             s_pos = (int)(pos + 0.5);
+            s_pos_ms = (int)(pos * 1000.0 + 0.5);
             if(s_dur > 0 && s_pos > s_dur) {
                 s_pos = s_dur;
+            }
+            if(s_dur > 0 && s_pos_ms > s_dur * 1000) {
+                s_pos_ms = s_dur * 1000;
             }
             if(s_state == MUSIC_STATE_LOADING && pos > 0.0) {
                 s_state = MUSIC_STATE_PLAYING;
@@ -841,7 +854,7 @@ void music_service_init(void)
     s_list_version = 0;
     s_duration_version = 0;
     s_state = MUSIC_STATE_IDLE;
-    s_pos = 0;
+    clear_pos();
     s_dur = 0;
     /* 音量和循环/随机设置保留上次的值，不随页面重开重置 */
     s_scanning = false;
@@ -992,7 +1005,7 @@ void music_service_shutdown(void)
 
     s_pid = -1;
     s_state = MUSIC_STATE_IDLE;
-    s_pos = 0;
+    clear_pos();
     s_dur = 0;
     s_count = 0;
     s_current = -1;
@@ -1018,6 +1031,7 @@ bool music_service_get_snapshot(music_snapshot_t *out)
     out->duration_version = s_duration_version;
     out->state = s_state;
     out->position_sec = s_pos;
+    out->position_ms = s_pos_ms;
     out->duration_sec = s_dur;
     out->volume = s_volume;
     out->repeat = s_repeat;
@@ -1174,7 +1188,7 @@ static void switch_track(bool next)
         /* 顺序播放到最后一首：停止，但保留当前选中项 */
         player_send_locked("stop\n");
         s_state = MUSIC_STATE_IDLE;
-        s_pos = 0;
+        clear_pos();
         s_dur = 0;
     }
     else {
@@ -1209,7 +1223,7 @@ void music_service_stop(void)
         kill(s_pid, SIGTERM);
     }
     s_state = MUSIC_STATE_IDLE;
-    s_pos = 0;
+    clear_pos();
     s_dur = 0;
     s_loading_since = 0;
     pthread_mutex_unlock(&s_lock);
@@ -1240,6 +1254,7 @@ void music_service_seek(int position_sec)
     snprintf(cmd, sizeof(cmd), "seek %d 2\n", position_sec);
     player_send_locked(cmd);
     s_pos = position_sec;
+    s_pos_ms = position_sec * 1000;
     pthread_mutex_unlock(&s_lock);
 }
 

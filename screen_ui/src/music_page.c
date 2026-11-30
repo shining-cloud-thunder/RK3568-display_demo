@@ -264,6 +264,21 @@ static void create_player(lv_obj_t *scr, music_page_ui_t *ui)
     ui->volume_label = make_label(volume_row, "60%", &SourceHanSansCN_Medium_14, MUTED);
 }
 
+static lv_obj_t *make_tab(lv_obj_t *parent, const char *text)
+{
+    lv_obj_t *tab = lv_label_create(parent);
+    lv_label_set_text(tab, text);
+    lv_obj_set_size(tab, 80, 32);
+    lv_obj_set_style_text_align(tab, LV_TEXT_ALIGN_CENTER, 0);
+    lv_obj_set_style_text_font(tab, &SourceHanSansCN_Medium_16, 0);
+    lv_obj_set_style_text_color(tab, lv_color_hex(MUTED), 0);
+    lv_obj_set_style_radius(tab, 16, 0);
+    lv_obj_set_style_pad_top(tab, 5, 0);
+    lv_obj_add_flag(tab, LV_OBJ_FLAG_CLICKABLE);
+
+    return tab;
+}
+
 /* ------------------------------ 右侧播放列表 ------------------------------ */
 
 static void create_playlist(lv_obj_t *scr, music_page_ui_t *ui)
@@ -279,8 +294,8 @@ static void create_playlist(lv_obj_t *scr, music_page_ui_t *ui)
     lv_obj_set_flex_align(head, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
     lv_obj_set_style_pad_column(head, 8, 0);
 
-    make_label(head, "播放列表", &SourceHanSansCN_Medium_16, 0xffffff);
-
+    ui->tab_lyrics = make_tab(head, "歌词");
+    ui->tab_list = make_tab(head, "播放列表");
     ui->list_count = make_label(head, "0 首", &SourceHanSansCN_Medium_16, MUTED);
 
     lv_obj_t *spacer = lv_obj_create(head);
@@ -289,7 +304,7 @@ static void create_playlist(lv_obj_t *scr, music_page_ui_t *ui)
     lv_obj_set_flex_grow(spacer, 1);
     lv_obj_clear_flag(spacer, LV_OBJ_FLAG_SCROLLABLE);
 
-    make_label(head, "点击歌曲播放", &SourceHanSansCN_Medium_14, DIM);
+    ui->tab_hint = make_label(head, "点击歌曲播放", &SourceHanSansCN_Medium_14, DIM);
 
     /* 列表容器 */
     ui->list = lv_obj_create(right);
@@ -318,6 +333,46 @@ static void create_playlist(lv_obj_t *scr, music_page_ui_t *ui)
     make_label(ui->empty_box, "未找到音乐文件", &SourceHanSansCN_Medium_16, 0xffffff);
     make_label(ui->empty_box, MUSIC_DIR, &SourceHanSansCN_Medium_16, MUTED);    make_label(ui->empty_box, "把音频文件放入目录后点右上角扫描", &SourceHanSansCN_Medium_16, DIM);
     lv_obj_add_flag(ui->empty_box, LV_OBJ_FLAG_HIDDEN);
+
+    /* 歌词容器：固定 9 行窗口，按当前行整体滚动 */
+    ui->lyrics_box = lv_obj_create(right);
+    lv_obj_remove_style_all(ui->lyrics_box);
+    lv_obj_set_size(ui->lyrics_box, 600, 392);
+    lv_obj_set_pos(ui->lyrics_box, 0, 48);
+    lv_obj_clear_flag(ui->lyrics_box, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_clear_flag(ui->lyrics_box, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_add_flag(ui->lyrics_box, LV_OBJ_FLAG_HIDDEN);
+
+    for(int i = 0; i < MUSIC_LYRIC_LINES; i++) {
+        lv_obj_t *line = make_label(ui->lyrics_box, "", &SourceHanSansCN_Medium_16, MUTED);
+
+        lv_obj_set_size(line, 556, 40);
+        lv_obj_set_pos(line, 16, i * 42);
+        lv_obj_set_style_pad_top(line, 8, 0);
+        lv_label_set_long_mode(line, LV_LABEL_LONG_DOT);
+        lv_obj_add_flag(line, LV_OBJ_FLAG_CLICKABLE);
+        ui->lyric_lines[i] = line;
+    }
+
+    ui->lyric_bar = lv_obj_create(ui->lyrics_box);
+    lv_obj_remove_style_all(ui->lyric_bar);
+    lv_obj_set_size(ui->lyric_bar, 3, 24);
+    lv_obj_set_pos(ui->lyric_bar, 4, 8);
+    lv_obj_set_style_bg_color(ui->lyric_bar, lv_color_hex(ui->accent), 0);
+    lv_obj_set_style_bg_opa(ui->lyric_bar, LV_OPA_COVER, 0);
+    lv_obj_set_style_radius(ui->lyric_bar, 2, 0);
+    lv_obj_clear_flag(ui->lyric_bar, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_add_flag(ui->lyric_bar, LV_OBJ_FLAG_HIDDEN);
+
+    ui->lyrics_empty = make_label(ui->lyrics_box, "暂无歌词",
+                                  &SourceHanSansCN_Medium_16, MUTED);
+    lv_obj_align(ui->lyrics_empty, LV_ALIGN_CENTER, 0, -18);
+
+    ui->lyrics_empty_sub = make_label(ui->lyrics_box, "把同名 .lrc 放到 user_mp3 目录",
+                                      &SourceHanSansCN_Medium_14, DIM);
+    lv_obj_set_width(ui->lyrics_empty_sub, 560);
+    lv_obj_set_style_text_align(ui->lyrics_empty_sub, LV_TEXT_ALIGN_CENTER, 0);
+    lv_obj_align(ui->lyrics_empty_sub, LV_ALIGN_CENTER, 0, 14);
 
     ui->hint_label = make_label(right, "列表循环 · /root/music", &SourceHanSansCN_Medium_16, DIM);
     lv_obj_set_width(ui->hint_label, 600);

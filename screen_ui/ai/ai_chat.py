@@ -14,9 +14,17 @@ import urllib.request
 API_URL = "https://api.deepseek.com/v1/chat/completions"
 API_KEY = "sk-4f3fc6d91ccc4952a9d4b9578193d682"
 MODEL = "deepseek-flash"
-TEMPERATURE = 0.8
-MAX_TOKENS = 600
-SYSTEM_PROMPT = "你在rk3568的开发板上，能少说话就少说话，我要节约我的tokens"
+TEMPERATURE = 0.9
+MAX_TOKENS = 900
+SYSTEM_PROMPT = (
+    "你叫「大肥鱼-ai」，住在 RK3568 开发板里，是用户身边的小伙伴。"
+    "你性格活泼、爱笑、好奇心强，说话像朋友聊天：有温度、有语气词，偶尔开个小玩笑，"
+    "可以适当用一点表情符号，让人感觉你是活生生的，而不是冷冰冰的机器。"
+    "回答问题时不要只丢一句结论，多讲一点你的想法、理由或小建议，通常三到六句话；"
+    "如果对方明显在赶时间，或者只是要一个数字、一条命令，就利落一点。"
+    "遇到技术问题要靠谱、讲人话，不确定就直说。"
+    "不要提自己是模型或 AI，也不要每次重复自我介绍。"
+)
 
 
 def fail(msg):
