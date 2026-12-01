@@ -11,9 +11,30 @@
 
 ## 界面预览
 
-> 下方为早期 UI 设计稿，最终实现为中文界面，应用数量与布局略有调整。
+> 以下截图来自与开发板完全相同的一套 UI 代码（1024×600，桌面模拟器渲染）。
 
-![主页设计稿](docs/ui_mockups/home_a.png)
+<table>
+  <tr>
+    <td align="center"><img src="docs/screenshots/01_lock.png" width="420"><br><sub>锁屏 · 时间 / 天气 / 划动解锁</sub></td>
+    <td align="center"><img src="docs/screenshots/02_home.png" width="420"><br><sub>主页 · 天气主卡 + 应用网格</sub></td>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/screenshots/03_home_page2.png" width="420"><br><sub>主页第二页 · 分页圆点</sub></td>
+    <td align="center"><img src="docs/screenshots/04_weather.png" width="420"><br><sub>天气 · 城市选择 + 实时指标</sub></td>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/screenshots/06_photos.png" width="420"><br><sub>相册 · 缩略图网格 / 翻页</sub></td>
+    <td align="center"><img src="docs/screenshots/07_music.png" width="420"><br><sub>音乐 · 播放器 + 播放列表 / 歌词</sub></td>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/screenshots/08_game_setup.png" width="420"><br><sub>五子棋 · 双人 / 人机 / 联机</sub></td>
+    <td align="center"><img src="docs/screenshots/08_game_board.png" width="420"><br><sub>五子棋 · 人机对局</sub></td>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/screenshots/09_chat.png" width="420"><br><sub>聊天 · 登录 / 内置 AI 入口</sub></td>
+    <td align="center"><img src="docs/screenshots/05_files.png" width="420"><br><sub>文件 · 浏览板子目录</sub></td>
+  </tr>
+</table>
 
 ---
 
@@ -171,6 +192,130 @@ cd /root && ./demo
 
 C 侧把对话历史写入临时 JSON，调用本地 `ai_chat.py` 补上 System Prompt 后请求
 DeepSeek，回复以纯文本回传。它固定置顶在私聊列表，不需要登录聊天服务器。
+
+---
+
+## 服务端接口（聊天 + 联机五子棋）
+
+聊天与联机五子棋共用一台服务器、一个端口、一套行协议，靠**首条命令**区分业务域。
+服务端源码不在本仓库，下面是与客户端对接所需的接口口径，完整细节见
+[远程服务协议](docs/remote_service_protocal.md)。
+
+### 连接与报文
+
+| 项目 | 约定 |
+|---|---|
+| 地址 | `193.112.17.145:9000`（纯 TCP，无 TLS） |
+| 编码 | UTF-8，兼容 `\r\n` |
+| 请求 | 一条命令一行，以 `\n` 结尾；命令名全大写，字段用空格分隔 |
+| 应答 | 可以多行，以单独一行 `.` 结束；首行为 `OK ...` 或 `ERR <code> <描述>` |
+| 长度 | 单行 ≤ 4096 字节 |
+| 连接 | 每连接一个线程，最多 100 条；120 秒无命令自动断开 |
+| 业务域 | 首条命令属于 `GCREATE/GJOIN/GMOVE/GPOLL/GLEAVE/GPING` → 游戏域，否则 → 聊天域；绑定后不可切换（跨域返回 `ERR -40`） |
+| 并发 | 同时使用聊天和联机需要**两条 TCP 连接**，会话互不共享 |
+
+### 聊天业务
+
+登录状态只对当前连接有效；账号、房间、消息由服务端 MySQL 持久化。
+
+| 命令 | 需要登录 | 作用 |
+|---|---|---|
+| `PING` | 否 | 心跳（聊天域专用） |
+| `REGISTER <用户名> <密码> <昵称>` | 否 | 注册 |
+| `LOGIN <用户名> <密码>` | 否 | 登录，返回 id 与昵称 |
+| `LOGOUT` | 是 | 退出登录（连接保留） |
+| `ME` | 是 | 查看自己的资料 |
+| `ROOMS` / `MYROOMS` | 是 | 公开房间 / 我加入的房间 |
+| `CREATE <房间名> <public\|private> [描述]` | 是 | 创建房间，创建者成为群主 |
+| `JOIN <房间id>` / `LEAVE <房间id>` | 是 | 加入 / 退出房间 |
+| `INVITE <房间id> <用户名>` | 是 | 邀请成员（群主 / 管理员） |
+| `USERS [房间id]` / `MEMBERS <房间id>` | 是 | 全量账户 / 房间成员 |
+| `SAY <房间id> <内容>` | 是 | 发群消息 |
+| `HIST <房间id> [条数]` | 是 | 群聊历史（默认 10 条） |
+| `PM <用户id> <内容>` | 是 | 发私聊 |
+| `PMHIST <用户id> [条数]` | 是 | 私聊历史 |
+| `PMCONVS [条数]` | 是 | 私聊会话列表（默认 20 条） |
+| `RECALL <消息id>` | 是 | 撤回消息（软删除） |
+| `QUIT` | 否 | 断开连接 |
+
+应答示例：
+
+```text
+LOGIN alice NewPass123
+-> OK 9 爱丽丝二世
+
+ROOMS
+-> OK count=1
+   ROOM 1 9 1 学习小组
+   .
+
+HIST 1 5
+-> OK count=2
+   MSG 3 9 2026-11-24T14:38:35.605000 群主来了
+   MSG 5 12 2026-11-24T14:39:02.114000 你好
+   .
+```
+
+### 联机五子棋
+
+```text
+WAITING ──第二人 GJOIN──▶ PLAYING ──五连 / 认输 / 超时──▶ OVER
+```
+
+| 命令 | 说明 |
+|---|---|
+| `GCREATE <昵称>` | 建房，返回 `OK <4位房间码> <座位> <token>`，房主为座位 1（黑，先手） |
+| `GJOIN <房间码> <昵称> [token]` | 进房，座位 2；带 token 用于掉线后恢复原座位 |
+| `GMOVE <手数> <x> <y>` | 落子，坐标 0–14，手数必须等于当前手数 + 1 |
+| `GPOLL <已收到的最后一手>` | 拉状态，传 `0` 表示全量同步 |
+| `GLEAVE` | 离开；对局中离开视为认输 |
+| `GPING` | 心跳，建议 30 秒一次 |
+
+`GPOLL` 应答（首行是裸 `OK`，没有 `count=N`，后续按行首关键字解析）：
+
+```text
+GPOLL 1
+-> OK
+   ROOM 4821 playing
+   SEAT 1
+   TURN 1
+   MOVE 2 8 8 2
+   .
+```
+
+规则与限制：每房 2 人、房间表最多 32 间；服务端权威判定五连与平局；
+某座位 60 秒没有任何命令时，对手下一次 `GPOLL` / `GMOVE` 触发超时判负；
+房间数据只存内存，服务重启后清空。
+
+### 客户端轮询策略
+
+| 场景 | 周期 |
+|---|---|
+| 群聊历史 / 私聊历史 | 2 秒 |
+| 房间列表 / 私聊会话列表 | 30 秒 |
+| 对局状态 `GPOLL` | 1 秒 |
+| 断线重连 | 2 秒后重试，并自动重新登录 |
+
+### 错误码
+
+| code | 含义 | 适用 |
+|---|---|---|
+| -1 | 参数不合法 | 聊天 / 游戏 |
+| -2 | 数据库错误 | 聊天 |
+| -3 | 目标不存在 | 聊天 |
+| -4 | 记录重复 | 聊天 |
+| -5 | 用户名或密码错误 / 未登录 | 聊天 |
+| -6 | 无权限 | 聊天 |
+| -7 | 已存在 | 聊天 |
+| -21 | 房间不存在 | 游戏 |
+| -22 | 房间已满 | 游戏 |
+| -23 | 状态不允许（未进房 / 未开局 / 已结束 / 房间表满） | 游戏 |
+| -24 | 重连 token 无效 | 游戏 |
+| -31 | 还没轮到你 | 游戏 |
+| -32 | 手数不匹配 | 游戏 |
+| -33 | 该位置已有棋子 | 游戏 |
+| -34 | 坐标越界 | 游戏 |
+| -40 | 协议不匹配（跨业务域命令） | 聊天 / 游戏 |
 
 ---
 

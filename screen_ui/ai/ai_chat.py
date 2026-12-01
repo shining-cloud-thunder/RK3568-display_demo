@@ -12,7 +12,7 @@ import urllib.error
 import urllib.request
 
 API_URL = "https://api.deepseek.com/v1/chat/completions"
-API_KEY = "sk-4f3fc6d91ccc4952a9d4b9578193d682"
+API_KEY = "sk-xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
 MODEL = "deepseek-flash"
 TEMPERATURE = 0.9
 MAX_TOKENS = 900
