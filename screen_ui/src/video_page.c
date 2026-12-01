@@ -119,6 +119,60 @@ static void create_header(lv_obj_t *scr, const app_def_t *app, video_page_ui_t *
     ui->scan_btn = scan;
     ui->scan_label = scan_label;
     ui->page_label = page_label;
+    ui->header = bar;
+}
+
+/* ------------------------------ 播放进度条 ------------------------------ */
+
+/*
+ * 播放时的底部 OSD：视频渲染在它上面，这一条始终由 LVGL 绘制。
+ * 高度与 video_service 里的 VIDEO_OSD_HEIGHT 保持一致。
+ */
+static void create_osd(lv_obj_t *scr, video_page_ui_t *ui)
+{
+    lv_obj_t *osd = lv_obj_create(scr);
+    lv_obj_remove_style_all(osd);
+    lv_obj_set_pos(osd, 0, SCREEN_H - VIDEO_OSD_HEIGHT);
+    lv_obj_set_size(osd, SCREEN_W, VIDEO_OSD_HEIGHT);
+    lv_obj_set_style_bg_color(osd, lv_color_hex(0x0b0d11), 0);
+    lv_obj_set_style_bg_opa(osd, LV_OPA_COVER, 0);
+    lv_obj_clear_flag(osd, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_clear_flag(osd, LV_OBJ_FLAG_CLICKABLE);
+
+    /*
+     * 布局避开屏幕最下方约 30px：LVGL 的 FPS/内存监视器固定在左下和右下，
+     * 所以把时间与进度条都放在 OSD 的上半部分。
+     */
+    lv_obj_t *pos = lv_label_create(osd);
+    lv_label_set_text(pos, "00:00");
+    lv_obj_set_style_text_font(pos, &lv_font_montserrat_16, 0);
+    lv_obj_set_style_text_color(pos, lv_color_hex(COLOR_NAME), 0);
+    lv_obj_align(pos, LV_ALIGN_TOP_LEFT, 24, 4);
+
+    lv_obj_t *dur = lv_label_create(osd);
+    lv_label_set_text(dur, "--:--");
+    lv_obj_set_style_text_font(dur, &lv_font_montserrat_16, 0);
+    lv_obj_set_style_text_color(dur, lv_color_hex(COLOR_MUTED), 0);
+    lv_obj_align(dur, LV_ALIGN_TOP_RIGHT, -24, 4);
+
+    lv_obj_t *bar = lv_bar_create(osd);
+    lv_obj_set_size(bar, 780, 8);
+    lv_obj_align(bar, LV_ALIGN_TOP_MID, 0, 8);
+    lv_bar_set_range(bar, 0, 1000);
+    lv_bar_set_value(bar, 0, LV_ANIM_OFF);
+    lv_obj_set_style_bg_color(bar, lv_color_hex(0x2a2f36), LV_PART_MAIN);
+    lv_obj_set_style_bg_opa(bar, LV_OPA_COVER, LV_PART_MAIN);
+    lv_obj_set_style_radius(bar, LV_RADIUS_CIRCLE, LV_PART_MAIN);
+    lv_obj_set_style_bg_color(bar, lv_color_hex(ui->accent), LV_PART_INDICATOR);
+    lv_obj_set_style_bg_opa(bar, LV_OPA_COVER, LV_PART_INDICATOR);
+    lv_obj_set_style_radius(bar, LV_RADIUS_CIRCLE, LV_PART_INDICATOR);
+
+    lv_obj_add_flag(osd, LV_OBJ_FLAG_HIDDEN);
+
+    ui->osd = osd;
+    ui->osd_bar = bar;
+    ui->osd_pos = pos;
+    ui->osd_dur = dur;
 }
 
 /* ------------------------------ 视频卡片 ------------------------------ */
@@ -305,6 +359,8 @@ lv_obj_t *video_page_create(const app_def_t *app)
     lv_obj_set_style_text_font(hint, &SourceHanSansCN_Medium_16, 0);
     lv_obj_set_style_text_color(hint, lv_color_hex(COLOR_DIM), 0);
     ui.hint_label = hint;
+
+    create_osd(scr, &ui);
 
     video_page_event_init(&ui);
 

@@ -35,6 +35,7 @@ typedef struct {
     uint32_t accent;            /* 主题色，取自主页视频图标 */
 
     lv_obj_t *screen;
+    lv_obj_t *header;           /* 顶部标题条，播放时整体隐藏 */
     lv_obj_t *back_btn;
     lv_obj_t *scan_btn;
     lv_obj_t *scan_label;
@@ -45,6 +46,12 @@ typedef struct {
     lv_obj_t *grid;
     lv_obj_t *empty_box;
     lv_obj_t *hint_label;
+
+    /* 底部播放进度条（OSD）：播放时显示，其余时间隐藏 */
+    lv_obj_t *osd;
+    lv_obj_t *osd_bar;
+    lv_obj_t *osd_pos;
+    lv_obj_t *osd_dur;
 } video_page_ui_t;
 
 /**

@@ -75,6 +75,10 @@ static uint32_t s_stop_ms = 0;
 static char s_current_uri[VIDEO_PATH_MAX * 3 + 32];
 static char s_error[160];
 
+/* 播放进度：按开始播放后的单调时钟估算，用于底部进度条 */
+static uint32_t s_play_start_ms;
+static int s_play_duration_sec;
+
 /* 扫描/抽帧命令比较长，放在静态区，只有 worker 线程使用 */
 static char s_cmd[VIDEO_PATH_MAX * 8 + 256];
 static char s_qsrc[VIDEO_PATH_MAX * 4 + 8];
@@ -664,36 +668,47 @@ static pid_t spawn_player(const char *uri, int attempt)
         bool nomode = kmssink_has_force_modeset();
         const char *conv = (attempt == ATTEMPT_KMS_NOMODE_CV) ? "! videoconvert " : "";
 
-        if(VIDEO_FULLSCREEN_STRETCH) {
-            uint32_t fw = 1024;
-            uint32_t fh = 600;
-            fbdev_get_sizes(&fw, &fh);
-            if(fw == 0 || fh == 0) {
-                fw = 1024;
-                fh = 600;
-            }
+        /*
+         * 只在屏幕上方的区域渲染视频，底部 VIDEO_OSD_HEIGHT 留给进度条。
+         * render-rectangle 会让 kmssink 挑一个覆盖层（overlay plane），
+         * 而不是抢占 fbdev 使用的主平面，播放时界面可以继续刷新底部区域。
+         */
+        uint32_t fw = 1024;
+        uint32_t fh = 600;
+        fbdev_get_sizes(&fw, &fh);
+        if(fw == 0 || fh == 0) {
+            fw = 1024;
+            fh = 600;
+        }
 
+        uint32_t vh = (fh > (uint32_t)VIDEO_OSD_HEIGHT + 120u)
+                      ? fh - (uint32_t)VIDEO_OSD_HEIGHT : fh;
+
+        if(VIDEO_FULLSCREEN_STRETCH) {
             snprintf(sink_arg, sizeof(sink_arg),
                      "video-sink=mppvideodec %s! videoscale ! video/x-raw,width=%u,height=%u,"
-                     "pixel-aspect-ratio=1/1 ! kmssink%s%s",
-                     conv, (unsigned)fw, (unsigned)fh,
+                     "pixel-aspect-ratio=1/1 ! kmssink%s%s render-rectangle=<0,0,%u,%u>",
+                     conv, (unsigned)fw, (unsigned)vh,
                      nomode ? " force-modesetting=false" : "",
-                     restore ? " restore-crtc=true" : "");
+                     restore ? " restore-crtc=true" : "",
+                     (unsigned)fw, (unsigned)vh);
         }
         else {
             /*
              * 默认不缩放：VPU 解出来的 NV12 直接给 kmssink 硬件缩放，
-             * kmssink 会按宽高比居中，16:9 上下各留 12px（播放前已把 framebuffer 刷黑）。
+             * kmssink 会按宽高比居中在 render-rectangle 里。
              */
             snprintf(sink_arg, sizeof(sink_arg),
-                     "video-sink=mppvideodec %s! kmssink%s%s",
+                     "video-sink=mppvideodec %s! kmssink%s%s render-rectangle=<0,0,%u,%u>",
                      conv,
                      nomode ? " force-modesetting=false" : "",
-                     restore ? " restore-crtc=true" : "");
+                     restore ? " restore-crtc=true" : "",
+                     (unsigned)fw, (unsigned)vh);
         }
 
-        fprintf(stderr, "[video] sink=kmssink%s\n",
-                VIDEO_FULLSCREEN_STRETCH ? " (stretch)" : " (fit)");
+        fprintf(stderr, "[video] sink=kmssink%s (%ux%u)\n",
+                VIDEO_FULLSCREEN_STRETCH ? " (stretch)" : " (fit)",
+                (unsigned)fw, (unsigned)vh);
     }
 
     snprintf(uri_arg, sizeof(uri_arg), "uri=%s", uri);
@@ -773,6 +788,8 @@ void video_service_init(void)
     s_attempt = ATTEMPT_FBDEV;
     s_stop_requested = false;
     s_stop_stage = 0;
+    s_play_start_ms = 0;
+    s_play_duration_sec = 0;
 
     if(MUSIC_PULSE_SINK[0] != '\0') {
         /* 和音乐页一致：音频走 RK809，而不是 PulseAudio 默认的 HDMI */
@@ -828,6 +845,7 @@ void video_service_shutdown(void)
     s_playing = false;
     s_stop_requested = false;
     s_stop_stage = 0;
+    s_play_duration_sec = 0;
     s_cancel = 0;
 }
 
@@ -958,12 +976,43 @@ bool video_service_play(int index)
 
     s_child = pid;
     s_playing = true;
+    s_play_start_ms = now_ms();
+    s_play_duration_sec = item.duration_sec;
     return true;
 }
 
 bool video_service_is_playing(void)
 {
     return s_child > 0;
+}
+
+bool video_service_progress(int *pos_sec, int *duration_sec, int *percent)
+{
+    if(s_child <= 0 || !s_playing) {
+        return false;
+    }
+
+    int duration = s_play_duration_sec;
+    int pos = (int)((now_ms() - s_play_start_ms) / 1000u);
+
+    if(pos < 0) {
+        pos = 0;
+    }
+    if(duration > 0 && pos > duration) {
+        pos = duration;
+    }
+
+    if(pos_sec != NULL) {
+        *pos_sec = pos;
+    }
+    if(duration_sec != NULL) {
+        *duration_sec = duration;
+    }
+    if(percent != NULL) {
+        *percent = (duration > 0) ? (int)((int64_t)pos * 100 / duration) : 0;
+    }
+
+    return true;
 }
 
 bool video_service_poll(void)
@@ -1009,6 +1058,7 @@ bool video_service_poll(void)
             pid_t pid = spawn_player(s_current_uri, next);
             if(pid > 0) {
                 s_child = pid;
+                s_play_start_ms = now_ms();     /* 换了后端会从头播，进度跟着重置 */
                 return false;
             }
         }
@@ -1017,6 +1067,7 @@ bool video_service_poll(void)
     s_playing = false;
     s_stop_requested = false;
     s_stop_stage = 0;
+    s_play_duration_sec = 0;
 
     if(!stopped && code != 0) {
         set_error("播放失败，可能是视频编码不支持");

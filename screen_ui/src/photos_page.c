@@ -179,8 +179,26 @@ void photos_page_ui_viewer_create(lv_obj_t *parent, photos_page_viewer_ui_t *vie
     lv_label_set_text(index, "");
     lv_obj_set_style_text_font(index, &lv_font_montserrat_14, 0);
     lv_obj_set_style_text_color(index, lv_color_hex(COLOR_SUB_TEXT), 0);
-    lv_obj_align(index, LV_ALIGN_RIGHT_MID, -20, 0);
+    lv_obj_align(index, LV_ALIGN_RIGHT_MID, -108, 0);
     viewer->index = index;
+
+    /* 删除按钮：点了先弹确认框，确认后才删文件 */
+    lv_obj_t *del = lv_btn_create(bar);
+    lv_obj_remove_style_all(del);
+    lv_obj_set_size(del, 76, 40);
+    lv_obj_align(del, LV_ALIGN_RIGHT_MID, -16, 0);
+    lv_obj_set_style_bg_color(del, lv_color_hex(0xe74c3c), 0);
+    lv_obj_set_style_bg_opa(del, LV_OPA_40, 0);
+    lv_obj_set_style_bg_opa(del, LV_OPA_80, LV_STATE_PRESSED);
+    lv_obj_set_style_radius(del, 10, 0);
+    lv_obj_set_style_shadow_width(del, 0, 0);
+
+    lv_obj_t *del_label = lv_label_create(del);
+    lv_label_set_text(del_label, "删除");
+    lv_obj_set_style_text_font(del_label, &SourceHanSansCN_Medium_14, 0);
+    lv_obj_set_style_text_color(del_label, lv_color_white(), 0);
+    lv_obj_center(del_label);
+    viewer->del = del;
 
     /* 图片本体与解码失败提示 */
     lv_obj_t *img = lv_img_create(root);

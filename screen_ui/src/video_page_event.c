@@ -51,6 +51,8 @@ static bool s_tile_thumb[MAX_TILES];
 static uint32_t s_last_click;
 static int s_restore_tries;
 static char s_footer_text[192];
+static int s_osd_last_pos = -1;
+static int s_osd_last_dur = -1;
 
 static void rebuild_grid(void);
 static void refresh_tiles(void);
@@ -78,6 +80,95 @@ static void format_time(char *buf, size_t size, int sec)
     }
     else {
         snprintf(buf, size, "%02d:%02d", sec / 60, sec % 60);
+    }
+}
+
+/* ------------------------------ 播放进度条 ------------------------------ */
+
+/* 播放时把列表内容整体藏起来，只留底部 OSD，避免侧边露出卡片 */
+static void osd_page_hidden(bool hidden)
+{
+    lv_obj_t *objs[] = { s_ui.header, s_ui.grid, s_ui.hint_label };
+
+    for(size_t i = 0; i < sizeof(objs) / sizeof(objs[0]); i++) {
+        if(objs[i] == NULL) {
+            continue;
+        }
+        if(hidden) {
+            lv_obj_add_flag(objs[i], LV_OBJ_FLAG_HIDDEN);
+        }
+        else {
+            lv_obj_clear_flag(objs[i], LV_OBJ_FLAG_HIDDEN);
+        }
+    }
+}
+
+static void osd_show(void)
+{
+    osd_page_hidden(true);
+
+    if(s_ui.empty_box != NULL) {
+        lv_obj_add_flag(s_ui.empty_box, LV_OBJ_FLAG_HIDDEN);
+    }
+    if(s_ui.osd == NULL) {
+        return;
+    }
+
+    lv_obj_clear_flag(s_ui.osd, LV_OBJ_FLAG_HIDDEN);
+    lv_bar_set_value(s_ui.osd_bar, 0, LV_ANIM_OFF);
+    lv_label_set_text(s_ui.osd_pos, "00:00");
+    lv_label_set_text(s_ui.osd_dur, "--:--");
+    s_osd_last_pos = 0;
+    s_osd_last_dur = -1;
+
+    lv_obj_invalidate(s_ui.screen);
+}
+
+static void osd_hide(void)
+{
+    if(s_ui.osd != NULL) {
+        lv_obj_add_flag(s_ui.osd, LV_OBJ_FLAG_HIDDEN);
+    }
+
+    osd_page_hidden(false);
+
+    /* 播放期间可能刚扫完目录，恢复时按最新快照决定空提示 */
+    video_snapshot_t snap;
+    if(s_ui.empty_box != NULL && video_service_get_snapshot(&snap)) {
+        if(snap.count == 0 && !snap.scanning) {
+            lv_obj_clear_flag(s_ui.empty_box, LV_OBJ_FLAG_HIDDEN);
+        }
+        else {
+            lv_obj_add_flag(s_ui.empty_box, LV_OBJ_FLAG_HIDDEN);
+        }
+    }
+
+    s_osd_last_pos = -1;
+    s_osd_last_dur = -1;
+}
+
+static void osd_update(void)
+{
+    int pos = 0;
+    int dur = 0;
+    int pct = 0;
+
+    if(s_ui.osd_bar == NULL || !video_service_progress(&pos, &dur, &pct)) {
+        return;
+    }
+
+    lv_bar_set_value(s_ui.osd_bar, pct * 10, LV_ANIM_OFF);
+
+    char buf[16];
+    if(pos != s_osd_last_pos) {
+        s_osd_last_pos = pos;
+        format_time(buf, sizeof(buf), pos);
+        lv_label_set_text(s_ui.osd_pos, buf);
+    }
+    if(dur != s_osd_last_dur) {
+        s_osd_last_dur = dur;
+        format_time(buf, sizeof(buf), dur);
+        lv_label_set_text(s_ui.osd_dur, buf);
     }
 }
 
@@ -263,15 +354,14 @@ static void create_overlay(void)
     }
 
     /*
-     * 播放时整屏都被视频覆盖，这个层不需要显示任何内容，
-     * 只是为了接住长按手势；flush 已挂起，所以它不会真的画到屏幕上。
+     * 播放时这个层只负责接长按手势，不能挡住底部 OSD：
+     * 背景保持全透明，界面照常刷新进度条。
      */
     lv_obj_t *ov = lv_obj_create(s_ui.screen);
     lv_obj_remove_style_all(ov);
     lv_obj_set_pos(ov, 0, 0);
     lv_obj_set_size(ov, SCREEN_W, SCREEN_H);
-    lv_obj_set_style_bg_color(ov, lv_color_black(), 0);
-    lv_obj_set_style_bg_opa(ov, LV_OPA_COVER, 0);
+    lv_obj_set_style_bg_opa(ov, LV_OPA_TRANSP, 0);
     lv_obj_clear_flag(ov, LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_add_flag(ov, LV_OBJ_FLAG_CLICKABLE);
 
@@ -336,6 +426,7 @@ static void finish_restore(void)
     s_suspended = false;
     fbdev_set_suspended(false);
     destroy_overlay();
+    osd_hide();
     lv_obj_invalidate(lv_scr_act());
 }
 
@@ -383,6 +474,26 @@ static void restore_timer_cb(lv_timer_t *t)
 
 /* ------------------------------ 卡片点击 ------------------------------ */
 
+static void play_index(int idx)
+{
+    create_overlay();
+
+    /*
+     * 先把屏刷黑，视频出现前侧边不会露出旧页面；
+     * 播放期间不再挂起 flush，底部进度条要靠 LVGL 持续刷新。
+     */
+    fbdev_clear();
+
+    if(!video_service_play(idx)) {
+        destroy_overlay();
+        show_toast(video_service_last_error());
+        lv_obj_invalidate(s_ui.screen);
+        return;
+    }
+
+    osd_show();
+}
+
 static void tile_clicked_cb(lv_event_t *e)
 {
     int idx = (int)(intptr_t)lv_event_get_user_data(e);
@@ -397,22 +508,7 @@ static void tile_clicked_cb(lv_event_t *e)
         return;
     }
 
-    create_overlay();
-
-    /* 先把屏刷黑，再挂起输出：kmssink 居中播放时上下黑边不会露出页面内容 */
-    fbdev_clear();
-
-    /* 先挂起输出：之后 gst 怎么切模式都不会再写旧的 framebuffer 映射 */
-    s_suspended = true;
-    fbdev_set_suspended(true);
-
-    if(!video_service_play(idx)) {
-        s_suspended = false;
-        fbdev_set_suspended(false);
-        destroy_overlay();
-        show_toast(video_service_last_error());
-        return;
-    }
+    play_index(idx);
 }
 
 /* ------------------------------ 顶部栏事件 ------------------------------ */
@@ -467,6 +563,11 @@ static void timer_cb(lv_timer_t *t)
     if(video_service_is_playing()) {
         if(video_service_poll()) {
             on_playback_finished();
+        }
+        else {
+            /* 播放期间只刷底部进度条，避免整页重绘 */
+            osd_update();
+            return;
         }
     }
 
@@ -544,6 +645,8 @@ static void page_deleted_cb(lv_event_t *e)
     s_pressed = false;
     s_toast_active = false;
     s_footer_text[0] = '\0';
+    s_osd_last_pos = -1;
+    s_osd_last_dur = -1;
 
     memset(&s_ui, 0, sizeof(s_ui));
     memset(s_tiles, 0, sizeof(s_tiles));
@@ -569,6 +672,8 @@ void video_page_event_init(const video_page_ui_t *ui)
     s_last_click = 0;
     s_restore_tries = 0;
     s_footer_text[0] = '\0';
+    s_osd_last_pos = -1;
+    s_osd_last_dur = -1;
 
     memset(s_tiles, 0, sizeof(s_tiles));
     memset(s_tile_index, 0, sizeof(s_tile_index));

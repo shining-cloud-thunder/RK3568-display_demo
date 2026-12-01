@@ -51,6 +51,15 @@ extern "C" {
 #define VIDEO_FULLSCREEN_STRETCH 0
 #endif
 
+/*
+ * 播放进度条（OSD）占用的屏幕底部高度：
+ * 视频只渲染到上面的区域，底部留给界面绘制进度条和时间，
+ * 这样播放过程中 LVGL 仍然可以刷新这一条区域。
+ */
+#ifndef VIDEO_OSD_HEIGHT
+#define VIDEO_OSD_HEIGHT 64
+#endif
+
 typedef struct {
     char path[VIDEO_PATH_MAX];      /* 相对路径，如 user_mp4/demo.mp4 */
     char name[VIDEO_NAME_MAX];      /* 文件名，用于卡片显示 */
@@ -88,6 +97,13 @@ bool video_service_is_playing(void);
 
 /* 由界面定时器轮询：本次播放（含失败重试）刚结束时返回 true，只返回一次 */
 bool video_service_poll(void);
+
+/**
+ * 当前播放进度。
+ * 按播放开始后的实际耗时估算（gst-launch 拿不到精确位置），
+ * 没有播放时返回 false；percent 为 0~100，时长未知时给 0。
+ */
+bool video_service_progress(int *pos_sec, int *duration_sec, int *percent);
 
 /* 请求退出播放：先 SIGINT 让 gst-launch 正常收尾，超时再升级为 TERM/KILL */
 void video_service_stop(void);

@@ -10,6 +10,7 @@
  */
 
 #include "../include/photos_page.h"
+#include "../include/ui_fonts.h"
 
 #include <dirent.h>
 #include <stdbool.h>
@@ -19,6 +20,7 @@
 #include <string.h>
 #include <strings.h>
 #include <sys/stat.h>
+#include <unistd.h>
 
 #include "lvgl/src/extra/libs/sjpg/tjpgd.h"
 
@@ -49,7 +51,15 @@ static photos_page_viewer_ui_t s_viewer_ui;
 static lv_img_dsc_t s_viewer_dsc;
 static int s_viewer_pos = -1;
 
+/* 删除确认框与操作提示 */
+static lv_obj_t *s_confirm;
+static lv_obj_t *s_toast_label;
+static lv_timer_t *s_toast_timer;
+
 static void viewer_open(int pos);
+static void confirm_close(void);
+static void toast_show(const char *msg);
+static void delete_btn_cb(lv_event_t *e);
 
 /* ------------------------------ 通用小工具 ------------------------------ */
 
@@ -663,6 +673,8 @@ static void viewer_nav_cb(lv_event_t *e)
 static void viewer_close_cb(lv_event_t *e)
 {
     (void)e;
+    confirm_close();
+
     if(s_viewer_ui.root != NULL) {
         lv_obj_del(s_viewer_ui.root);
     }
@@ -672,6 +684,10 @@ static void viewer_deleted_cb(lv_event_t *e)
 {
     (void)e;
 
+    /*
+     * 随页面一起销毁时不要再删确认框：它也是页面的子对象，
+     * 会被父级统一回收，这里只释放查看器自己的图像缓冲。
+     */
     free_dsc(&s_viewer_dsc);
     memset(&s_viewer_ui, 0, sizeof(s_viewer_ui));
     s_viewer_pos = -1;
@@ -689,8 +705,214 @@ static void viewer_open(int pos)
     lv_obj_add_event_cb(s_viewer_ui.back, viewer_close_cb, LV_EVENT_CLICKED, NULL);
     lv_obj_add_event_cb(s_viewer_ui.prev, viewer_nav_cb, LV_EVENT_CLICKED, (void *)(intptr_t)-1);
     lv_obj_add_event_cb(s_viewer_ui.next, viewer_nav_cb, LV_EVENT_CLICKED, (void *)(intptr_t)1);
+    lv_obj_add_event_cb(s_viewer_ui.del, delete_btn_cb, LV_EVENT_CLICKED, NULL);
 
     viewer_show(pos);
+}
+
+/* ------------------------------ 删除照片 ------------------------------ */
+
+static void toast_timer_cb(lv_timer_t *t)
+{
+    lv_timer_del(t);
+    s_toast_timer = NULL;
+
+    if(s_toast_label != NULL) {
+        lv_obj_add_flag(s_toast_label, LV_OBJ_FLAG_HIDDEN);
+    }
+}
+
+static void toast_show(const char *msg)
+{
+    if(s_ui.screen == NULL || msg == NULL) {
+        return;
+    }
+
+    if(s_toast_label == NULL) {
+        s_toast_label = lv_label_create(s_ui.screen);
+        lv_obj_set_style_bg_color(s_toast_label, lv_color_hex(0x2a2f36), 0);
+        lv_obj_set_style_bg_opa(s_toast_label, LV_OPA_90, 0);
+        lv_obj_set_style_radius(s_toast_label, 10, 0);
+        lv_obj_set_style_pad_ver(s_toast_label, 10, 0);
+        lv_obj_set_style_pad_hor(s_toast_label, 18, 0);
+        lv_obj_set_style_text_font(s_toast_label, &SourceHanSansCN_Medium_14, 0);
+        lv_obj_set_style_text_color(s_toast_label, lv_color_white(), 0);
+        lv_obj_align(s_toast_label, LV_ALIGN_BOTTOM_MID, 0, -24);
+    }
+
+    lv_obj_set_width(s_toast_label, LV_SIZE_CONTENT);
+    lv_label_set_text(s_toast_label, msg);
+    lv_obj_clear_flag(s_toast_label, LV_OBJ_FLAG_HIDDEN);
+    lv_obj_move_foreground(s_toast_label);
+
+    if(s_toast_timer != NULL) {
+        lv_timer_del(s_toast_timer);
+        s_toast_timer = NULL;
+    }
+    s_toast_timer = lv_timer_create(toast_timer_cb, 2200, NULL);
+}
+
+static void confirm_close(void)
+{
+    if(s_confirm != NULL) {
+        lv_obj_del(s_confirm);
+        s_confirm = NULL;
+    }
+}
+
+/* 真正删除文件并更新列表 / 查看器 */
+static void photo_delete_current(void)
+{
+    confirm_close();
+
+    if(s_viewer_pos < 0 || s_viewer_pos >= s_photo_count) {
+        return;
+    }
+
+    char name[NAME_LEN];
+    snprintf(name, sizeof(name), "%s", s_photos[s_viewer_pos].name);
+
+    char path[PHOTO_DIR_LEN + NAME_LEN + 8];
+    snprintf(path, sizeof(path), "%s/%s", PHOTO_DIR, name);
+
+    if(unlink(path) != 0) {
+        toast_show("删除失败，请检查文件权限");
+        return;
+    }
+
+    /* 重新扫描，尽量停在原来的页码上 */
+    int page = s_page_index;
+    scan_photos();
+    if(page >= s_page_count) {
+        page = s_page_count - 1;
+    }
+    if(page < 0) {
+        page = 0;
+    }
+    page_show(page);
+
+    if(s_photo_count == 0) {
+        /* 最后一张被删掉：关掉查看层，回到空相册提示 */
+        if(s_viewer_ui.root != NULL) {
+            lv_obj_del(s_viewer_ui.root);
+        }
+        toast_show("已删除最后一张照片");
+        return;
+    }
+
+    int pos = s_viewer_pos;
+    if(pos >= s_photo_count) {
+        pos = s_photo_count - 1;
+    }
+    viewer_show(pos);
+
+    char msg[NAME_LEN + 16];
+    snprintf(msg, sizeof(msg), "已删除 %s", name);
+    toast_show(msg);
+}
+
+static void confirm_delete_cb(lv_event_t *e)
+{
+    (void)e;
+    photo_delete_current();
+}
+
+static void confirm_cancel_cb(lv_event_t *e)
+{
+    (void)e;
+    confirm_close();
+}
+
+static void confirm_open(void)
+{
+    if(s_confirm != NULL || s_viewer_pos < 0 || s_viewer_pos >= s_photo_count ||
+       s_ui.screen == NULL) {
+        return;
+    }
+
+    /* 半透明遮罩：吃掉下层点击，避免误触图片 */
+    lv_obj_t *root = lv_obj_create(s_ui.screen);
+    lv_obj_remove_style_all(root);
+    lv_obj_set_pos(root, 0, 0);
+    lv_obj_set_size(root, 1024, 600);
+    lv_obj_set_style_bg_color(root, lv_color_black(), 0);
+    lv_obj_set_style_bg_opa(root, LV_OPA_60, 0);
+    lv_obj_clear_flag(root, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_add_flag(root, LV_OBJ_FLAG_CLICKABLE);
+
+    lv_obj_t *card = lv_obj_create(root);
+    lv_obj_remove_style_all(card);
+    lv_obj_set_size(card, 440, 236);
+    lv_obj_center(card);
+    lv_obj_set_style_bg_color(card, lv_color_hex(0x1b1f26), 0);
+    lv_obj_set_style_bg_opa(card, LV_OPA_COVER, 0);
+    lv_obj_set_style_radius(card, 18, 0);
+    lv_obj_clear_flag(card, LV_OBJ_FLAG_SCROLLABLE);
+
+    lv_obj_t *title = lv_label_create(card);
+    lv_label_set_text(title, "删除这张照片？");
+    /* 中文字体是按字号做的子集，24px 里没有“删除”，这里统一用 16px */
+    lv_obj_set_style_text_font(title, &SourceHanSansCN_Medium_16, 0);
+    lv_obj_set_style_text_color(title, lv_color_white(), 0);
+    lv_obj_align(title, LV_ALIGN_TOP_MID, 0, 30);
+
+    lv_obj_t *name = lv_label_create(card);
+    lv_label_set_text(name, s_photos[s_viewer_pos].name);
+    lv_obj_set_width(name, 380);
+    lv_obj_set_style_text_align(name, LV_TEXT_ALIGN_CENTER, 0);
+    lv_label_set_long_mode(name, LV_LABEL_LONG_DOT);
+    lv_obj_set_style_text_font(name, &SourceHanSansCN_Medium_16, 0);
+    lv_obj_set_style_text_color(name, lv_color_hex(0xb8bec6), 0);
+    lv_obj_align(name, LV_ALIGN_TOP_MID, 0, 74);
+
+    lv_obj_t *tip = lv_label_create(card);
+    lv_label_set_text(tip, "文件将从 user_imgs/ 中删除，无法恢复");
+    lv_obj_set_style_text_font(tip, &SourceHanSansCN_Medium_16, 0);
+    lv_obj_set_style_text_color(tip, lv_color_hex(0x6c727a), 0);
+    lv_obj_align(tip, LV_ALIGN_TOP_MID, 0, 108);
+
+    lv_obj_t *cancel = lv_btn_create(card);
+    lv_obj_remove_style_all(cancel);
+    lv_obj_set_size(cancel, 150, 46);
+    lv_obj_align(cancel, LV_ALIGN_BOTTOM_LEFT, 24, -24);
+    lv_obj_set_style_bg_color(cancel, lv_color_hex(0x2a2f36), 0);
+    lv_obj_set_style_bg_opa(cancel, LV_OPA_COVER, 0);
+    lv_obj_set_style_bg_opa(cancel, LV_OPA_70, LV_STATE_PRESSED);
+    lv_obj_set_style_radius(cancel, 12, 0);
+    lv_obj_set_style_shadow_width(cancel, 0, 0);
+
+    lv_obj_t *cancel_label = lv_label_create(cancel);
+    lv_label_set_text(cancel_label, "取消");
+    lv_obj_set_style_text_font(cancel_label, &SourceHanSansCN_Medium_16, 0);
+    lv_obj_set_style_text_color(cancel_label, lv_color_white(), 0);
+    lv_obj_center(cancel_label);
+
+    lv_obj_t *del = lv_btn_create(card);
+    lv_obj_remove_style_all(del);
+    lv_obj_set_size(del, 150, 46);
+    lv_obj_align(del, LV_ALIGN_BOTTOM_RIGHT, -24, -24);
+    lv_obj_set_style_bg_color(del, lv_color_hex(0xc0392b), 0);
+    lv_obj_set_style_bg_opa(del, LV_OPA_COVER, 0);
+    lv_obj_set_style_bg_opa(del, LV_OPA_70, LV_STATE_PRESSED);
+    lv_obj_set_style_radius(del, 12, 0);
+    lv_obj_set_style_shadow_width(del, 0, 0);
+
+    lv_obj_t *del_label = lv_label_create(del);
+    lv_label_set_text(del_label, "删除");
+    lv_obj_set_style_text_font(del_label, &SourceHanSansCN_Medium_16, 0);
+    lv_obj_set_style_text_color(del_label, lv_color_white(), 0);
+    lv_obj_center(del_label);
+
+    lv_obj_add_event_cb(cancel, confirm_cancel_cb, LV_EVENT_CLICKED, NULL);
+    lv_obj_add_event_cb(del, confirm_delete_cb, LV_EVENT_CLICKED, NULL);
+
+    s_confirm = root;
+}
+
+static void delete_btn_cb(lv_event_t *e)
+{
+    (void)e;
+    confirm_open();
 }
 
 /* ------------------------------ 初始化 ------------------------------ */
@@ -708,6 +930,10 @@ static void page_deleted_cb(lv_event_t *e)
         lv_timer_del(s_load_timer);
         s_load_timer = NULL;
     }
+    if(s_toast_timer != NULL) {
+        lv_timer_del(s_toast_timer);
+        s_toast_timer = NULL;
+    }
 
     for(int i = 0; i < PER_PAGE; i++) {
         free_dsc(&s_thumbs[i]);
@@ -715,6 +941,8 @@ static void page_deleted_cb(lv_event_t *e)
 
     /* 大图缓冲由查看层的 DELETE 回调释放，这里不重复释放 */
     s_viewer_ui.root = NULL;
+    s_confirm = NULL;       /* 随页面一起被删除 */
+    s_toast_label = NULL;
     s_load_slot = 0;
     s_photo_count = 0;
     s_page_index = 0;
@@ -731,6 +959,9 @@ void photos_page_event_init(const photos_page_ui_t *ui)
     s_viewer_pos = -1;
     s_load_timer = NULL;
     s_load_slot = 0;
+    s_confirm = NULL;
+    s_toast_label = NULL;
+    s_toast_timer = NULL;
 
     scan_photos();
 

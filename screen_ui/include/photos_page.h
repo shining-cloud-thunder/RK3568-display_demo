@@ -51,6 +51,7 @@ typedef struct {
     lv_obj_t *back;
     lv_obj_t *prev;
     lv_obj_t *next;
+    lv_obj_t *del;
 } photos_page_viewer_ui_t;
 
 /** 绑定控件、扫描目录并加载第一页。 */
